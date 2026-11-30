@@ -5,6 +5,10 @@ on:
     - cron: '30 3 * * *' # Runs daily at 9:00 AM IST
   workflow_dispatch:     # Lets you trigger it manually anytime
 
+concurrency:
+  group: daily-rss-update
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -36,6 +40,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A rss.xml pins/ reels/
+          git add -A rss.xml pins/ reels/ ads/campaigns.json
+          [ -f posted_history.json ] && git add posted_history.json || true
           git diff --staged --quiet || git commit -m "Auto-update daily rss.xml, pins & reels"
+          git pull --rebase --autostash origin main
           git push
