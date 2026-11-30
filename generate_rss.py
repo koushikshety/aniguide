@@ -8,7 +8,7 @@ import re
 import subprocess
 import textwrap
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -17,6 +17,8 @@ RAW_BASE = "https://koushikshety.github.io/aniguide/"
 ANILIST_API = "https://graphql.anilist.co"
 PINS_DIR = "pins"
 REELS_DIR = "reels"
+HISTORY_FILE = "posted_history.json"
+NO_REPEAT_DAYS = 30
 TELEGRAM_CHAT_ID = "@KomaVeltDeals"
 
 QUERY = """
@@ -44,6 +46,32 @@ def sanitize_text(text):
     )
     text = text.replace("<", "").replace(">", "").replace("\n", " ")
     return re.sub(r"\s+", " ", text).strip()
+
+def load_history():
+    if not os.path.exists(HISTORY_FILE):
+        return {}
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def save_history(history):
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
+    pruned = {k: v for k, v in history.items() if v >= cutoff}
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(pruned, f, indent=2)
+
+def is_recently_posted(manga_id, history):
+    last_date_str = history.get(str(manga_id))
+    if not last_date_str:
+        return False
+    try:
+        last_date = datetime.strptime(last_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - last_date).days < NO_REPEAT_DAYS
+    except Exception:
+        return False
 
 def load_font(size, bold=True):
     path = (
@@ -152,7 +180,7 @@ def build_reel_slide2(cover, title, short_desc, out_path):
         draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=hook_font, fill=(240, 244, 250, 255))
         y_text += 68
 
-    draw_pill(draw, W, 1290, 'COMMENT "MANGA" FOR DIRECT LINK', load_font(34, bold=True), (230, 0, 35, 255), pad_x=36, pad_y=20)
+    draw_pill(draw, W, 1290, "RELATED VIDEO OR LINK IN BIO", load_font(34, bold=True), (230, 0, 35, 255), pad_x=36, pad_y=20)
 
     cta_font = load_font(32, bold=True)
     cta_text = "KOMAVELT HUB  •  @KomaVeltHub"
@@ -201,15 +229,15 @@ def post_to_telegram(photo_path, title, genres, short_desc, link):
     if not token or not os.path.exists(photo_path):
         return
     caption = (
-        f"📚 {title}\n"
+        f"📚🔥 {title}\n"
         f"🎭 {genres}\n\n"
         f"{sanitize_text(short_desc)}\n\n"
-        f"🔥 Original Manga Deals (Amazon India) & Exact Watch Order:\n"
-        f"👉 {link}\n\n"
+        f"🛒 Original Manga Deals (Amazon India) & Exact Watch Order:\n"
+        f"👇🔗 {link}\n\n"
         f"🐉 5,000+ Donghua & Manhua Hub:\n"
-        f"👉 {SITE_URL}donghua-manhua?utm_source=telegram&utm_medium=channel\n\n"
-        f"🔔 Follow & Join @KomaVeltDeals for daily anime, donghua & manga deals!\n"
-        f"💬 Comment your favorite series below & 📤 Share with an anime friend!"
+        f"👇🔗 {SITE_URL}donghua-manhua?utm_source=telegram&utm_medium=channel\n\n"
+        f"🔔🙏 Follow & Join @KomaVeltDeals for daily anime, donghua & manga deals!\n"
+        f"💬 Comment your favorite character or arc below & ❤️🔥 Share with a fellow fan!"
     )
     res = subprocess.run(
         [
@@ -242,35 +270,53 @@ def fetch_page(page, per_page, sort_by):
         data = json.loads(resp.read().decode("utf-8"))
     return data["data"]["Page"]["media"]
 
-def fetch_manga():
+def fetch_manga(history):
+    """Fetch 3 manga (mix of classic/popular and new/trending) not posted in the last 30 days."""
     day_of_year = datetime.now(timezone.utc).timetuple().tm_yday
-    pop_page = (day_of_year % 25) + 1
-    trend_page = (day_of_year % 15) + 1
-
-    popular = fetch_page(pop_page, 2, "POPULARITY_DESC")
-    trending = fetch_page(trend_page, 2, "TRENDING_DESC")
-
     seen = set()
     combined = []
-    for item in popular + trending:
-        if item["id"] not in seen:
-            seen.add(item["id"])
-            combined.append(item)
-        if len(combined) == 3:
+
+    # Mix of older classics (POPULARITY_DESC / SCORE_DESC) and newer hits (TRENDING_DESC)
+    sources = [
+        ("POPULARITY_DESC", (day_of_year % 40) + 1),
+        ("TRENDING_DESC", (day_of_year % 20) + 1),
+        ("SCORE_DESC", (day_of_year % 30) + 1),
+    ]
+
+    for sort_by, start_page in sources:
+        for offset in range(5):
+            if len(combined) >= 3:
+                break
+            try:
+                items = fetch_page(start_page + offset, 6, sort_by)
+            except Exception as e:
+                print(f"AniList fetch warning ({sort_by} p{start_page + offset}): {e}")
+                continue
+            random.shuffle(items)
+            for item in items:
+                mid = item["id"]
+                if mid not in seen and not is_recently_posted(mid, history):
+                    seen.add(mid)
+                    combined.append(item)
+                    if len(combined) >= 3:
+                        break
+        if len(combined) >= 3:
             break
+
     return combined
 
-def build_rss(items):
+def build_rss(items, history):
     os.makedirs(PINS_DIR, exist_ok=True)
     os.makedirs(REELS_DIR, exist_ok=True)
     now = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
     date_tag = datetime.now(timezone.utc).strftime("%Y%m%d")
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     xml_items = []
 
     for idx, m in enumerate(items, start=1):
         title = sanitize_text(m["title"].get("english") or m["title"].get("romaji") or "Top Manga")
         raw_img = m["coverImage"].get("extraLarge") or m["coverImage"].get("large") or ""
-        genres = ", ".join((m.get("genres") or [])[:3])
+        genres = sanitize_text(", ".join((m.get("genres") or [])[:3]))
         score = m.get("averageScore")
 
         raw_desc = sanitize_text(m.get("description") or "")
@@ -302,23 +348,26 @@ def build_rss(items):
             print(f"Media generation fallback for {title}: {e}")
 
         pin_title = f"{title} Original Manga & Watch Guide | KomaVelt India"
+        pin_title = pin_title.replace("<", "").replace(">", "")
         if len(pin_title) > 100:
             pin_title = pin_title[:97].rstrip() + "..."
 
         pin_desc = (
-            f"Comment \"MANGA\" and I'll send you the direct watch order & Amazon India box set link! 👇🔥\n"
-            f"👉 Or tap the Related Video / Channel Bio Link right now.\n\n"
-            f"🔔 Subscribe & Follow for daily anime, donghua & manga deals!\n"
-            f"💬 Comment your favorite series below & 📤 Share this with an anime fan!\n\n"
+            f"Get the full {title} watch order & Amazon India box set deals via the Related Video or the Link in my Channel Bio! 👇🔗📚🔥\n\n"
+            f"💬 Drop a comment below — what's your favorite {title} arc or character? 👇✨\n"
+            f"🔔🙏 Please Subscribe & ➕ Follow if you ❤️ love Manga & Anime! 📤 Share with a friend!\n\n"
             f"📚 KomaVelt Hub: {SITE_URL}\n"
             f"Explore {title} ({genres}) — {short_desc}\n\n"
-            f"#MangaIndia #OriginalManga #MangaDeals #AnimeWatchOrder #KomaVelt"
+            f"#MangaIndia #OriginalManga #MangaDeals #AnimeWatchOrder #KomaVelt #Shorts"
         )
+        pin_desc = pin_desc.replace("<", "").replace(">", "")[:4950]
+
         link = f"{SITE_URL}?manga={m['id']}&utm_source=social&utm_medium=auto"
         tg_link = f"{SITE_URL}?manga={m['id']}&utm_source=telegram&utm_medium=channel"
-        guid = f"komavelt-{m['id']}"
+        guid = f"komavelt-{m['id']}-{date_tag}"
 
         post_to_telegram(pin_path, title, genres, short_desc, tg_link)
+        history[str(m["id"])] = today_iso
 
         media_tag = (
             f'<media:content url="{escape(video_url)}" medium="video" type="video/mp4" />'
@@ -349,11 +398,13 @@ def build_rss(items):
 """
     with open("rss.xml", "w", encoding="utf-8") as f:
         f.write(rss)
+    save_history(history)
     print(f"Generated rss.xml, {len(items)} pins, and {len(items)} 2-slide reels.")
 
 if __name__ == "__main__":
-    manga_list = fetch_manga()
-    build_rss(manga_list)
+    history = load_history()
+    manga_list = fetch_manga(history)
+    build_rss(manga_list, history)
 
 # Auto-rotate daily Donghua campaigns & Telegram post
 from dynamic_donghua import update_daily_donghua
