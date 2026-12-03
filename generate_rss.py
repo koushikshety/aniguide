@@ -20,6 +20,8 @@ REELS_DIR = "reels"
 HISTORY_FILE = "posted_history.json"
 NO_REPEAT_DAYS = 30
 TELEGRAM_CHAT_ID = "@KomaVeltDeals"
+INSTAGRAM_HANDLE = "@komavelt_manga_hub"
+INSTAGRAM_URL = "https://www.instagram.com/komavelt_manga_hub/"
 
 QUERY = """
 query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
@@ -180,10 +182,10 @@ def build_reel_slide2(cover, title, short_desc, out_path):
         draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=hook_font, fill=(240, 244, 250, 255))
         y_text += 68
 
-    draw_pill(draw, W, 1290, "RELATED VIDEO OR LINK IN BIO", load_font(34, bold=True), (230, 0, 35, 255), pad_x=36, pad_y=20)
+    draw_pill(draw, W, 1290, "COMMENT 'MANGA' OR 'LINK' FOR DM", load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
 
-    cta_font = load_font(32, bold=True)
-    cta_text = "KOMAVELT HUB  •  @KomaVeltHub"
+    cta_font = load_font(30, bold=True)
+    cta_text = f"KOMAVELT  •  IG: {INSTAGRAM_HANDLE}"
     cb = draw.textbbox((0, 0), cta_text, font=cta_font)
     draw.text(((W - (cb[2] - cb[0])) // 2, 1435), cta_text, font=cta_font, fill=(0, 229, 255, 255))
 
@@ -236,8 +238,10 @@ def post_to_telegram(photo_path, title, genres, short_desc, link):
         f"👇🔗 {link}\n\n"
         f"🐉 5,000+ Donghua & Manhua Hub:\n"
         f"👇🔗 {SITE_URL}donghua-manhua?utm_source=telegram&utm_medium=channel\n\n"
-        f"🔔🙏 Follow & Join @KomaVeltDeals for daily anime, donghua & manga deals!\n"
-        f"💬 Comment your favorite character or arc below & ❤️🔥 Share with a fellow fan!"
+        f"📸 Follow our new Instagram ({INSTAGRAM_HANDLE}):\n"
+        f"👇🔗 {INSTAGRAM_URL}\n\n"
+        f"🔔🙏 Join {TELEGRAM_CHAT_ID} for daily anime, donghua & manga deals!\n"
+        f"💬 Comment your favorite arc below & ❤️🔥 Share with a fellow fan!"
     )
     res = subprocess.run(
         [
@@ -276,7 +280,6 @@ def fetch_manga(history):
     seen = set()
     combined = []
 
-    # Mix of older classics (POPULARITY_DESC / SCORE_DESC) and newer hits (TRENDING_DESC)
     sources = [
         ("POPULARITY_DESC", (day_of_year % 40) + 1),
         ("TRENDING_DESC", (day_of_year % 20) + 1),
@@ -353,9 +356,11 @@ def build_rss(items, history):
             pin_title = pin_title[:97].rstrip() + "..."
 
         pin_desc = (
-            f"Get the full {title} watch order & Amazon India box set deals via the Related Video or the Link in my Channel Bio! 👇🔗📚🔥\n\n"
-            f"💬 Drop a comment below — what's your favorite {title} arc or character? 👇✨\n"
-            f"🔔🙏 Please Subscribe & ➕ Follow if you ❤️ love Manga & Anime! 📤 Share with a friend!\n\n"
+            f"💬 Comment MANGA, LINK, GUIDE, or ORDER below and I'll DM you the full {title} watch order & Amazon India box set deals! 👇🔗📚🔥\n"
+            f"(On YouTube/Pinterest? Check the Related Video or Link in Bio!)\n\n"
+            f"📸 Follow our Instagram: {INSTAGRAM_HANDLE} ({INSTAGRAM_URL})\n"
+            f"📢 Join Telegram Deals: {TELEGRAM_CHAT_ID}\n"
+            f"🔔🙏 Subscribe & ➕ Follow if you ❤️ love Manga & Anime! 📤 Share with a friend!\n\n"
             f"📚 KomaVelt Hub: {SITE_URL}\n"
             f"Explore {title} ({genres}) — {short_desc}\n\n"
             f"#MangaIndia #OriginalManga #MangaDeals #AnimeWatchOrder #KomaVelt #Shorts"
