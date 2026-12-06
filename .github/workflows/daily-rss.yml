@@ -1,9 +1,7 @@
 name: Daily KomaVelt Pinterest RSS
 
 on:
-  schedule:
-    - cron: '30 3 * * *' # Runs daily at 9:00 AM IST
-  workflow_dispatch:     # Lets you trigger it manually anytime
+  workflow_dispatch:     # Triggered by cron-job.org at 9:00 AM IST daily
 
 concurrency:
   group: daily-rss-update
