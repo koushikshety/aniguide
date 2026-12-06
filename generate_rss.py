@@ -355,17 +355,28 @@ def build_rss(items, history):
         if len(pin_title) > 100:
             pin_title = pin_title[:97].rstrip() + "..."
 
-        pin_desc = (
+        header = (
             f"💬 Comment MANGA, LINK, GUIDE, or ORDER below and I'll DM you the full {title} watch order & Amazon India box set deals! 👇🔗📚🔥\n"
             f"(On YouTube/Pinterest? Check the Related Video or Link in Bio!)\n\n"
             f"📸 Follow our Instagram: {INSTAGRAM_HANDLE} ({INSTAGRAM_URL})\n"
             f"📢 Join Telegram Deals: {TELEGRAM_CHAT_ID}\n"
             f"🔔🙏 Subscribe & ➕ Follow if you ❤️ love Manga & Anime! 📤 Share with a friend!\n\n"
             f"📚 KomaVelt Hub: {SITE_URL}\n"
-            f"Explore {title} ({genres}) — {short_desc}\n\n"
-            f"#MangaIndia #OriginalManga #MangaDeals #AnimeWatchOrder #KomaVelt #Shorts"
         )
-        pin_desc = pin_desc.replace("<", "").replace(">", "")[:4950]
+        footer = "\n\n#MangaIndia #OriginalManga #MangaDeals #AnimeWatchOrder #KomaVelt #Shorts"
+        explore_prefix = f"Explore {title} ({genres}) — "
+
+        max_len = 780
+        remaining = max_len - len(header) - len(explore_prefix) - len(footer)
+        if remaining > 10:
+            trimmed_desc = (short_desc[: remaining - 3].rstrip() + "...") if len(short_desc) > remaining else short_desc
+            middle = explore_prefix + trimmed_desc
+        else:
+            middle = f"Explore {title} ({genres})"
+
+        pin_desc = (header + middle + footer).replace("<", "").replace(">", "")
+        if len(pin_desc) > max_len:
+            pin_desc = pin_desc[: max_len - 3].rstrip() + "..."
 
         link = f"{SITE_URL}?manga={m['id']}&utm_source=social&utm_medium=auto"
         tg_link = f"{SITE_URL}?manga={m['id']}&utm_source=telegram&utm_medium=channel"
