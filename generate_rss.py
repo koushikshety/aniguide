@@ -49,6 +49,31 @@ def sanitize_text(text):
     text = text.replace("<", "").replace(">", "").replace("\n", " ")
     return re.sub(r"\s+", " ", text).strip()
 
+def clean_hook_sentence(text, max_chars=155):
+    """Trim to a natural, complete sentence or clean phrase (no awkward mid-word cuts)."""
+    text = sanitize_text(text)
+    if len(text) <= max_chars:
+        return text
+    chunk = text[:max_chars]
+    for sep in (". ", "! ", "? "):
+        idx = chunk.rfind(sep)
+        if idx >= 70:
+            return chunk[: idx + 1].strip()
+    return chunk.rsplit(" ", 1)[0].rstrip(",;:") + "..."
+
+def pick_hook_badge(genres, score):
+    """Strong 3-second on-screen text hook based on rating/genre."""
+    g = (genres or "").lower()
+    if score and int(score) >= 85:
+        return f"{score}% RATED • DON'T SKIP THIS"
+    if any(k in g for k in ("horror", "thriller", "psychological", "mystery")):
+        return "DARK MANGA YOU CAN'T PUT DOWN"
+    if any(k in g for k in ("action", "fantasy", "adventure")):
+        return "NEXT MANGA OBSESSION • MUST READ"
+    if any(k in g for k in ("romance", "drama", "slice of life")):
+        return "THIS MANGA HITS DIFFERENT"
+    return "STOP SCROLLING • READ THIS NEXT"
+
 def load_history():
     if not os.path.exists(HISTORY_FILE):
         return {}
@@ -111,7 +136,8 @@ def build_graphic(cover, title, genres, score, W, H, out_path):
 
     is_reel = H > 1500
     badge_font = load_font(32 if is_reel else 28, bold=True)
-    draw_pill(draw, W, 140 if is_reel else 40, "ORIGINAL MANGA DEALS • AMAZON INDIA", badge_font, (230, 0, 35, 255))
+    badge_text = pick_hook_badge(genres, score) if is_reel else "ORIGINAL MANGA DEALS • AMAZON INDIA"
+    draw_pill(draw, W, 140 if is_reel else 40, badge_text, badge_font, (230, 0, 35, 255))
 
     target_h = 880 if is_reel else 650
     ratio = target_h / cover.height
@@ -152,7 +178,7 @@ def build_graphic(cover, title, genres, score, W, H, out_path):
     draw.text(((W - (sb[2] - sb[0])) // 2, y_text + 16), sub_text, font=sub_font, fill=(200, 210, 225, 255))
 
     brand_font = load_font(32 if is_reel else 28, bold=True)
-    brand_text = "WATCH ORDER & MANGA  •  LINK IN BIO"
+    brand_text = "SAVE THIS  •  LINK IN BIO" if is_reel else "WATCH ORDER & MANGA  •  LINK IN BIO"
     if is_reel:
         draw_pill(draw, W, 1540, brand_text, brand_font, (0, 180, 216, 255), (10, 12, 20, 255), pad_x=34, pad_y=16)
     else:
@@ -168,13 +194,13 @@ def build_reel_slide2(cover, title, short_desc, out_path):
     canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
     draw = ImageDraw.Draw(canvas)
 
-    draw_pill(draw, W, 280, "WHY YOU SHOULD READ THIS", load_font(34, bold=True), (0, 200, 230, 255), (10, 12, 20, 255))
+    draw_pill(draw, W, 280, "WHY FANS LOVE THIS", load_font(34, bold=True), (0, 200, 230, 255), (10, 12, 20, 255))
 
     card_x1, card_y1, card_x2, card_y2 = 90, 460, W - 90, 1180
     draw.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=32, fill=(255, 255, 255, 22), outline=(255, 255, 255, 65), width=2)
 
     hook_font = load_font(42, bold=False)
-    hook_text = short_desc if short_desc else f"Discover {title} original manga volumes, box set deals in India, and the complete canon watch order."
+    hook_text = short_desc if short_desc else f"Start {title} the right way — original volumes, India box set deals, and the full canon watch order."
     lines = textwrap.wrap(hook_text, width=28)[:7]
     y_text = card_y1 + 85
     for line in lines:
@@ -182,7 +208,7 @@ def build_reel_slide2(cover, title, short_desc, out_path):
         draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=hook_font, fill=(240, 244, 250, 255))
         y_text += 68
 
-    draw_pill(draw, W, 1290, "COMMENT 'MANGA' OR 'LINK' FOR DM", load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
+    draw_pill(draw, W, 1290, "COMMENT 'MANGA' FOR LINK IN DM", load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
 
     cta_font = load_font(30, bold=True)
     cta_text = f"KOMAVELT  •  IG: {INSTAGRAM_HANDLE}"
@@ -190,7 +216,7 @@ def build_reel_slide2(cover, title, short_desc, out_path):
     draw.text(((W - (cb[2] - cb[0])) // 2, 1435), cta_text, font=cta_font, fill=(0, 229, 255, 255))
 
     eng_font = load_font(28, bold=True)
-    eng_text = "SUBSCRIBE / FOLLOW  •  COMMENT  •  SHARE"
+    eng_text = "SAVE FOR LATER  •  FOLLOW FOR DAILY PICKS"
     eb = draw.textbbox((0, 0), eng_text, font=eng_font)
     draw.text(((W - (eb[2] - eb[0])) // 2, 1500), eng_text, font=eng_font, fill=(255, 215, 0, 255))
 
@@ -231,17 +257,15 @@ def post_to_telegram(photo_path, title, genres, short_desc, link):
     if not token or not os.path.exists(photo_path):
         return
     caption = (
-        f"📚🔥 {title}\n"
+        f"🔥 Looking for your next manga obsession? Start with {title}!\n"
         f"🎭 {genres}\n\n"
         f"{sanitize_text(short_desc)}\n\n"
         f"🛒 Original Manga Deals (Amazon India) & Exact Watch Order:\n"
         f"👇🔗 {link}\n\n"
         f"🐉 5,000+ Donghua & Manhua Hub:\n"
         f"👇🔗 {SITE_URL}donghua-manhua?utm_source=telegram&utm_medium=channel\n\n"
-        f"📸 Follow our new Instagram ({INSTAGRAM_HANDLE}):\n"
-        f"👇🔗 {INSTAGRAM_URL}\n\n"
-        f"🔔🙏 Join {TELEGRAM_CHAT_ID} for daily anime, donghua & manga deals!\n"
-        f"💬 Comment your favorite arc below & ❤️🔥 Share with a fellow fan!"
+        f"📸 Instagram ({INSTAGRAM_HANDLE}): {INSTAGRAM_URL}\n"
+        f"💬 Have you read {title} yet? Drop your rating below & join {TELEGRAM_CHAT_ID}!"
     )
     res = subprocess.run(
         [
@@ -322,8 +346,7 @@ def build_rss(items, history):
         genres = sanitize_text(", ".join((m.get("genres") or [])[:3]))
         score = m.get("averageScore")
 
-        raw_desc = sanitize_text(m.get("description") or "")
-        short_desc = (raw_desc[:160] + "...") if len(raw_desc) > 160 else raw_desc
+        short_desc = clean_hook_sentence(m.get("description") or "", max_chars=155)
 
         pin_filename = f"pin_{idx}.jpg"
         pin_path = os.path.join(PINS_DIR, pin_filename)
@@ -356,15 +379,14 @@ def build_rss(items, history):
             pin_title = pin_title[:97].rstrip() + "..."
 
         header = (
-            f"💬 Comment MANGA, LINK, GUIDE, or ORDER below and I'll DM you the full {title} watch order & Amazon India box set deals! 👇🔗📚🔥\n"
-            f"(On YouTube/Pinterest? Check the Related Video or Link in Bio!)\n\n"
-            f"📸 Follow our Instagram: {INSTAGRAM_HANDLE} ({INSTAGRAM_URL})\n"
-            f"📢 Join Telegram Deals: {TELEGRAM_CHAT_ID}\n"
-            f"🔔🙏 Subscribe & ➕ Follow if you ❤️ love Manga & Anime! 📤 Share with a friend!\n\n"
+            f"🔥 Don't sleep on {title} ({genres}) — save this for your next read!\n\n"
+            f"💬 Comment MANGA or LINK and I'll DM you the full watch order & Amazon India box set deals 👇\n"
+            f"(On YouTube/Pinterest? Check the Link in Bio!)\n\n"
+            f"📸 IG: {INSTAGRAM_HANDLE} | 📢 Telegram: {TELEGRAM_CHAT_ID}\n"
             f"📚 KomaVelt Hub: {SITE_URL}\n"
         )
         footer = "\n\n#MangaIndia #OriginalManga #MangaDeals #AnimeWatchOrder #KomaVelt #Shorts"
-        explore_prefix = f"Explore {title} ({genres}) — "
+        explore_prefix = f"Why read {title}: "
 
         max_len = 780
         remaining = max_len - len(header) - len(explore_prefix) - len(footer)
