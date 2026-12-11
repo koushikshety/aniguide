@@ -10,7 +10,11 @@ import textwrap
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+except ImportError:  # Allows generate_sitemap() to run without Pillow
+    Image = ImageDraw = ImageFilter = ImageFont = None
 
 SITE_URL = "https://aniguide.aniguide-hub.workers.dev/"
 RAW_BASE = "https://koushikshety.github.io/aniguide/"
@@ -263,7 +267,7 @@ def post_to_telegram(photo_path, title, genres, short_desc, link):
         f"🛒 Original Manga Deals (Amazon India) & Exact Watch Order:\n"
         f"👇🔗 {link}\n\n"
         f"🐉 5,000+ Donghua & Manhua Hub:\n"
-        f"👇🔗 {SITE_URL}donghua-manhua?utm_source=telegram&utm_medium=channel\n\n"
+        f"👇🔗 {SITE_URL}donghua-manhua.html?utm_source=telegram&utm_medium=channel\n\n"
         f"📸 Instagram ({INSTAGRAM_HANDLE}): {INSTAGRAM_URL}\n"
         f"💬 Have you read {title} yet? Drop your rating below & join {TELEGRAM_CHAT_ID}!"
     )
@@ -364,12 +368,15 @@ def build_rss(items, history):
             build_graphic(cover, title, genres, score, 1000, 1250, pin_path)
             img_url = f"{RAW_BASE}{PINS_DIR}/{pin_filename}?v={date_tag}"
 
-            build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1)
-            build_reel_slide2(cover, title, short_desc, tmp_s2)
-            create_reel_video(tmp_s1, tmp_s2, reel_path)
-            os.remove(tmp_s1)
-            os.remove(tmp_s2)
-            video_url = f"{RAW_BASE}{REELS_DIR}/{reel_filename}?v={date_tag}"
+            try:
+                build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1)
+                build_reel_slide2(cover, title, short_desc, tmp_s2)
+                create_reel_video(tmp_s1, tmp_s2, reel_path)
+                video_url = f"{RAW_BASE}{REELS_DIR}/{reel_filename}?v={date_tag}"
+            finally:
+                for tmp_f in (tmp_s1, tmp_s2):
+                    if os.path.exists(tmp_f):
+                        os.remove(tmp_f)
         except Exception as e:
             print(f"Media generation fallback for {title}: {e}")
 
@@ -439,11 +446,85 @@ def build_rss(items, history):
     save_history(history)
     print(f"Generated rss.xml, {len(items)} pins, and {len(items)} 2-slide reels.")
 
+
+def get_file_lastmod(filepath):
+    """Return YYYY-MM-DD from file mtime if modified locally, else latest git commit date."""
+    try:
+        st = subprocess.run(
+            ["git", "status", "--porcelain", "--", filepath],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if not st.stdout.strip():
+            res = subprocess.run(
+                ["git", "log", "-1", "--format=%cs", "--", filepath],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            date_str = res.stdout.strip()
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str):
+                return date_str
+    except Exception:
+        pass
+    try:
+        ts = os.path.getmtime(filepath)
+        return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+    except Exception:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def generate_sitemap(output_path="sitemap.xml"):
+    """Build sitemap.xml covering home, Donghua hub, all watch-orders/, and public guide pages."""
+    base = SITE_URL.rstrip("/")
+    urls = []
+
+    if os.path.exists("index.html"):
+        urls.append((f"{base}/", get_file_lastmod("index.html"), "daily", "1.0"))
+    if os.path.exists("donghua-manhua.html"):
+        urls.append((f"{base}/donghua-manhua.html", get_file_lastmod("donghua-manhua.html"), "daily", "0.9"))
+
+    for path in sorted(glob.glob("watch-orders/*.html")):
+        rel = path.replace(os.sep, "/")
+        urls.append((f"{base}/{rel}", get_file_lastmod(path), "weekly", "0.85"))
+
+    for path in sorted(glob.glob("ads/*.html")):
+        if os.path.basename(path) == "index.html":
+            continue
+        rel = path.replace(os.sep, "/")
+        urls.append((f"{base}/{rel}", get_file_lastmod(path), "weekly", "0.75"))
+
+    entries = []
+    for loc, lastmod, freq, prio in urls:
+        entries.append(
+            f"  <url>\n"
+            f"    <loc>{escape(loc)}</loc>\n"
+            f"    <lastmod>{escape(lastmod)}</lastmod>\n"
+            f"    <changefreq>{freq}</changefreq>\n"
+            f"    <priority>{prio}</priority>\n"
+            f"  </url>"
+        )
+
+    xml_doc = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(entries)
+        + "\n</urlset>\n"
+    )
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(xml_doc)
+    print(f"Generated {output_path} with {len(urls)} URLs.")
+
+
 if __name__ == "__main__":
     history = load_history()
     manga_list = fetch_manga(history)
+    if not manga_list:
+        manga_list = fetch_manga({})
     build_rss(manga_list, history)
+    generate_sitemap()
 
-# Auto-rotate daily Donghua campaigns & Telegram post
-from dynamic_donghua import update_daily_donghua
-update_daily_donghua(post_to_telegram)
+    # Auto-rotate daily Donghua campaigns & Telegram post
+    from dynamic_donghua import update_daily_donghua
+    update_daily_donghua(post_to_telegram)

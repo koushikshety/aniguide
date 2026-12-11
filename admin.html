@@ -128,8 +128,12 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script>
     const DB = "https://aniguide-web-default-rtdb.asia-southeast1.firebasedatabase.app";
-    if (!firebase.apps.length) firebase.initializeApp({ databaseURL: DB });
+    if (typeof firebase !== "undefined" && !firebase.apps.length) firebase.initializeApp({ databaseURL: DB });
     localStorage.setItem("aniguide_ignore_me", "true");
+
+    function escHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
 
     let ADMIN_PIN = sessionStorage.getItem("ag_admin_pin") || "";
     let cachedComments = [];
@@ -141,13 +145,17 @@
     async function unlockAdmin(auto = false) {
       const pin = auto ? ADMIN_PIN : document.getElementById("pinInput").value.trim();
       if (!pin) return alert("Enter PIN");
-      const res = await fetch(`${DB}/site_config/lastLogin.json`, {
-        method: "PUT",
-        body: JSON.stringify({ at: Date.now(), adminPin: pin })
-      });
-      if (!res.ok) {
-        sessionStorage.removeItem("ag_admin_pin");
-        return alert("Wrong PIN or Firebase Rules not published yet!");
+      try {
+        const res = await fetch(`${DB}/site_config/lastLogin.json`, {
+          method: "PUT",
+          body: JSON.stringify({ at: Date.now(), adminPin: pin })
+        });
+        if (!res.ok) {
+          sessionStorage.removeItem("ag_admin_pin");
+          return alert("Wrong PIN or Firebase Rules not published yet!");
+        }
+      } catch (err) {
+        return alert("Network error verifying PIN.");
       }
       ADMIN_PIN = pin;
       sessionStorage.setItem("ag_admin_pin", pin);
@@ -185,12 +193,12 @@
         counts[item.source] = (counts[item.source] || 0) + 1;
         if (item.detail) {
           const when = item.time ? new Date(item.time).toLocaleDateString() : "";
-          notes.push(`• <span style="color:#ff8b96;">[${item.source}]</span> <strong>${item.detail}</strong> <small style="color:var(--muted);">(${when})</small>`);
+          notes.push(`• <span style="color:#ff8b96;">[${escHtml(item.source)}]</span> <strong>${escHtml(item.detail)}</strong> <small style="color:var(--muted);">(${escHtml(when)})</small>`);
         }
       });
 
       document.getElementById("surveyStats").innerHTML = Object.keys(counts).length
-        ? Object.entries(counts).map(([k, v]) => `<div class="stat"><strong>${v}</strong><span>${k}</span></div>`).join("")
+        ? Object.entries(counts).map(([k, v]) => `<div class="stat"><strong>${v}</strong><span>${escHtml(k)}</span></div>`).join("")
         : "<p style='color:var(--muted);font-size:.85rem;'>No survey responses yet.</p>";
 
       document.getElementById("otherNotesWrap").innerHTML = notes.length
@@ -211,14 +219,15 @@
     }
 
     function startLiveAnalytics() {
-      const db = firebase.database();
+      const db = typeof firebase !== "undefined" && firebase.apps.length ? firebase.database() : null;
+      if (!db) return;
       db.ref("analytics/online").on("value", snap => {
         document.getElementById("admin-live-count").textContent = snap.numChildren();
         const box = document.getElementById("admin-active-pages");
         if (!snap.exists()) { box.textContent = "No active visitors right now."; return; }
         const pages = {};
         snap.forEach(c => { const p = (c.val() && c.val().page) || "home"; pages[p] = (pages[p] || 0) + 1; });
-        box.innerHTML = Object.entries(pages).map(([p, cnt]) => `<div class="list-row"><span>📄 ${p}</span><strong style="color:#22c55e;">${cnt} online</strong></div>`).join("");
+        box.innerHTML = Object.entries(pages).map(([p, cnt]) => `<div class="list-row"><span>📄 ${escHtml(p)}</span><strong style="color:#22c55e;">${cnt} online</strong></div>`).join("");
       });
 
       db.ref("analytics/views").on("value", snap => {
@@ -227,7 +236,7 @@
         const total = entries.reduce((sum, [, v]) => sum + (Number(v) || 0), 0);
         document.getElementById("admin-total-views").textContent = total.toLocaleString();
         document.getElementById("admin-views-breakdown").innerHTML = entries.length
-          ? entries.map(([p, cnt]) => `<div class="list-row"><span>${p}</span><strong style="color:#38bdf8;">${Number(cnt).toLocaleString()}</strong></div>`).join("")
+          ? entries.map(([p, cnt]) => `<div class="list-row"><span>${escHtml(p)}</span><strong style="color:#38bdf8;">${Number(cnt).toLocaleString()}</strong></div>`).join("")
           : "No views recorded yet.";
       });
     }
@@ -264,27 +273,45 @@
         return;
       }
 
-      container.innerHTML = filtered.map(c => {
-        const safeTitle = (c.animeTitle || "").replace(/'/g, "");
-        const gotoUrl = `index.html?anime=${encodeURIComponent(c.animeId)}&comment=${encodeURIComponent(c.commentId)}`;
-        return `<div class="c-card ${!c.seen && !c.isAdmin ? "unread" : ""}">
+      container.innerHTML = filtered.map((c, idx) => {
+        const gotoUrl = `/index.html?anime=${encodeURIComponent(c.animeId)}&comment=${encodeURIComponent(c.commentId)}`;
+        const titleLabel = c.animeTitle || ("Anime #" + c.animeId);
+        return `<div class="c-card ${!c.seen && !c.isAdmin ? "unread" : ""}" data-idx="${idx}">
           <div class="c-head">
-            <span><strong>${c.name}</strong>${c.isAdmin ? '<span class="admin-badge">ADMIN</span>' : ''} • ${c.animeTitle || 'Anime #' + c.animeId}</span>
-            <span>${c.date || ''}</span>
+            <span><strong>${escHtml(c.name)}</strong>${c.isAdmin ? '<span class="admin-badge">ADMIN</span>' : ''} • ${escHtml(titleLabel)}</span>
+            <span>${escHtml(c.date || '')}</span>
           </div>
-          <div class="c-text">${c.text}</div>
+          <div class="c-text">${escHtml(c.text)}</div>
           <div class="row" style="margin-bottom:8px;">
-            ${!c.seen && !c.isAdmin ? `<button class="blue" onclick="markSeen('${c.animeId}','${c.commentId}')">✓ Seen</button>` : ""}
-            <button class="purple" onclick="window.open('${gotoUrl}','_blank')">↗ Go To</button>
-            <button class="gray" onclick="deleteComment('${c.animeId}','${c.commentId}')">Delete</button>
+            ${!c.seen && !c.isAdmin ? `<button class="blue" data-action="seen">✓ Seen</button>` : ""}
+            <button class="purple" data-action="goto" data-url="${escHtml(gotoUrl)}">↗ Go To</button>
+            <button class="gray" data-action="delete">Delete</button>
           </div>
           <div class="row">
-            <input type="text" id="rep_${c.commentId}" placeholder="Reply as KomaVelt Admin..." style="flex:1;margin:0;" />
-            <button class="green" onclick="replyComment('${c.animeId}','${safeTitle}','${c.commentId}')">Reply</button>
+            <input type="text" class="reply-input" placeholder="Reply as KomaVelt Admin..." style="flex:1;margin:0;" />
+            <button class="green" data-action="reply">Reply</button>
           </div>
         </div>`;
       }).join("");
+      container._filtered = filtered;
     }
+
+    document.getElementById("allComments").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const card = btn.closest(".c-card");
+      const list = document.getElementById("allComments")._filtered || [];
+      const item = list[Number(card?.dataset.idx)];
+      if (!item) return;
+      const act = btn.dataset.action;
+      if (act === "seen") markSeen(item.animeId, item.commentId);
+      else if (act === "goto") window.open(btn.dataset.url, "_blank", "noopener");
+      else if (act === "delete") deleteComment(item.animeId, item.commentId);
+      else if (act === "reply") {
+        const input = card.querySelector(".reply-input");
+        replyComment(item.animeId, item.animeTitle || "", item.commentId, input ? input.value : "");
+      }
+    });
 
     async function markSeen(animeId, commentId) {
       await fetch(`${DB}/comments/${animeId}/${commentId}.json`, { method: "PATCH", body: JSON.stringify({ seen: true, adminPin: ADMIN_PIN }) });
@@ -315,21 +342,22 @@
       loadDashboard();
     }
 
-    async function replyComment(animeId, animeTitle, commentId) {
-      const text = document.getElementById("rep_" + commentId).value.trim();
+    async function replyComment(animeId, animeTitle, commentId, rawText) {
+      const text = (rawText || "").trim();
       if (!text) return;
-      await fetch(`${DB}/comments/${animeId}.json`, {
+      await fetch(`${DB}/comments/${encodeURIComponent(animeId)}.json`, {
         method: "POST",
         body: JSON.stringify({ name: "KomaVelt Admin", text, animeTitle, isAdmin: true, seen: true, date: new Date().toLocaleDateString(), adminPin: ADMIN_PIN })
       });
-      await fetch(`${DB}/comments/${animeId}/${commentId}.json`, { method: "PATCH", body: JSON.stringify({ seen: true, adminPin: ADMIN_PIN }) });
+      await fetch(`${DB}/comments/${encodeURIComponent(animeId)}/${encodeURIComponent(commentId)}.json`, { method: "PATCH", body: JSON.stringify({ seen: true, adminPin: ADMIN_PIN }) });
       loadDashboard();
     }
 
     async function deleteComment(animeId, commentId) {
       if (!confirm("Delete this comment?")) return;
-      await fetch(`${DB}/comments/${animeId}/${commentId}.json`, { method: "PUT", body: JSON.stringify({ deleted: true, adminPin: ADMIN_PIN }) });
-      await fetch(`${DB}/comments/${animeId}/${commentId}.json`, { method: "DELETE" });
+      const putRes = await fetch(`${DB}/comments/${encodeURIComponent(animeId)}/${encodeURIComponent(commentId)}.json`, { method: "PUT", body: JSON.stringify({ deleted: true, adminPin: ADMIN_PIN }) });
+      if (!putRes.ok) return alert("Failed to authorize delete.");
+      await fetch(`${DB}/comments/${encodeURIComponent(animeId)}/${encodeURIComponent(commentId)}.json`, { method: "DELETE" });
       loadDashboard();
     }
   </script>

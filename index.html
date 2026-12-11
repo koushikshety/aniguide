@@ -3,45 +3,131 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KomaVelt — Anime Watch Orders, 2026 Releases &amp; Manga Deals</title>
-  <meta name="description" content="Exact canon episode guides, 2026 anime release schedules, donghua hub, and original manga deals." />
+  <title>KomaVelt — Anime Watch Orders, 2026 Release Schedule &amp; Manga Deals</title>
+  <meta name="description" content="Exact canon anime watch orders, filler skip guides, 2026 release schedules, 5,000+ Donghua &amp; Manhua, and curated Amazon India manga box set deals." />
+  <link rel="canonical" href="https://aniguide.aniguide-hub.workers.dev/" />
   <meta property="og:site_name" content="KomaVelt" />
-  <meta property="og:title" content="KomaVelt — Anime Watch Orders, Donghua &amp; Manga Deals" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://aniguide.aniguide-hub.workers.dev/" />
+  <meta property="og:title" content="KomaVelt — Anime Watch Orders, Donghua Hub &amp; Manga Deals" />
+  <meta property="og:description" content="Skip filler with canon anime watch orders, track 2026 airing schedules, explore 5,000+ Donghua &amp; Manhua, and grab official manga box sets." />
   <meta property="og:image" content="https://aniguide.aniguide-hub.workers.dev/assets/Komavelt1.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="KomaVelt — Anime Watch Orders, Donghua Hub &amp; Manga Deals" />
+  <meta name="twitter:description" content="Exact canon anime watch orders, filler skip lists, 2026 release schedule, and official manga deals." />
+  <meta name="twitter:image" content="https://aniguide.aniguide-hub.workers.dev/assets/Komavelt1.png" />
   <link rel="icon" type="image/png" href="/assets/Komavelt.png" />
+  <link rel="preconnect" href="https://graphql.anilist.co" crossorigin />
+  <link rel="preconnect" href="https://s4.anilist.co" crossorigin />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://aniguide.aniguide-hub.workers.dev/#website",
+        "name": "KomaVelt",
+        "url": "https://aniguide.aniguide-hub.workers.dev/",
+        "description": "Canon anime watch orders, filler skip guides, 2026 release schedules, Donghua hub, and official manga deals.",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://aniguide.aniguide-hub.workers.dev/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      },
+      {
+        "@type": "Organization",
+        "name": "KomaVelt",
+        "url": "https://aniguide.aniguide-hub.workers.dev/",
+        "logo": "https://aniguide.aniguide-hub.workers.dev/assets/Komavelt1.png",
+        "sameAs": [
+          "https://www.instagram.com/komavelt_manga_hub/",
+          "https://t.me/KomaVeltDeals"
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://aniguide.aniguide-hub.workers.dev/"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do KomaVelt anime watch orders save time?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every KomaVelt watch order highlights canon episodes, marks anime-only filler arcs to skip, places movies and OVAs in the right timeline spot, and includes an interactive Filler & Hours-Saved Calculator."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where can I find the right manga volume after finishing an anime?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Each watch-order guide lists the exact manga chapter and volume where the anime ends, with direct links to official manga box sets and editions."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <style>
-    :root { --bg:#090d14; --card:rgba(22,27,34,.85); --border:rgba(255,255,255,.1); --accent:#ff4757; --grad:linear-gradient(135deg,#ff4757,#7c3aed); --green:#238636; --blue:#1f6feb; --text:#f0f6fc; --muted:#8b949e; }
-    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
-    body { background:radial-gradient(circle at top,#161b29 0%,var(--bg) 55%); color:var(--text); padding:14px; max-width:1100px; margin:auto; min-height:100vh; }
+    :root { --bg:#090d14; --card:rgba(22,27,34,.88); --card-solid:#121822; --border:rgba(255,255,255,.1); --accent:#ff4757; --grad:linear-gradient(135deg,#ff4757,#7c3aed); --green:#238636; --blue:#1f6feb; --gold:#f59e0b; --text:#f0f6fc; --muted:#8b949e; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    html, body { overflow-x:hidden; scroll-behavior:smooth; }
+    body { background:radial-gradient(circle at top,#161b29 0%,var(--bg) 55%); color:var(--text); padding:14px; max-width:1120px; margin:auto; min-height:100vh; line-height:1.55; }
+    .read-progress { position:fixed; top:0; left:0; width:0%; height:3px; background:var(--grad); z-index:99; transition:width .1s linear; }
     .top-notice { display:none; background:linear-gradient(90deg,rgba(245,158,11,.16),rgba(124,58,237,.16)); border:1px solid rgba(245,158,11,.5); color:#fde68a; border-radius:12px; padding:10px 14px; margin-bottom:12px; font-size:.85rem; line-height:1.45; }
     .top-notice.show { display:block; }
-    header { text-align:center; padding:14px 0; border-bottom:1px solid var(--border); }
-    header h1 { background:var(--grad); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-size:2rem; font-weight:900; }
-    header p { color:var(--muted); font-size:.88rem; margin-top:4px; }
+    .sticky-toc { position:sticky; top:6px; z-index:40; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; margin-bottom:12px; border-radius:12px; background:rgba(9,13,20,.9); backdrop-filter:blur(10px); border:1px solid var(--border); overflow-x:auto; scrollbar-width:none; }
+    .sticky-toc::-webkit-scrollbar { display:none; }
+    .toc-brand { font-weight:900; font-size:.95rem; background:var(--grad); -webkit-background-clip:text; -webkit-text-fill-color:transparent; white-space:nowrap; text-decoration:none; }
+    .toc-links { display:flex; gap:6px; align-items:center; }
+    .toc-pill { color:var(--text); text-decoration:none; font-size:.78rem; font-weight:700; padding:6px 11px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid var(--border); white-space:nowrap; }
+    .toc-pill:hover { border-color:var(--accent); color:#fff; }
+    header { text-align:center; padding:14px 0 16px; border-bottom:1px solid var(--border); }
+    header h1 { background:var(--grad); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-size:2.1rem; font-weight:900; letter-spacing:-.02em; }
+    header p { color:var(--muted); font-size:.9rem; margin-top:4px; }
     .ctas { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:12px; }
-    .btn-pill { display:inline-flex; align-items:center; gap:7px; text-decoration:none; font-weight:800; font-size:.86rem; padding:9px 18px; border-radius:999px; }
+    .btn-pill { display:inline-flex; align-items:center; gap:7px; text-decoration:none; font-weight:800; font-size:.86rem; padding:10px 18px; border-radius:999px; transition:transform .15s; }
+    .btn-pill:hover { transform:translateY(-1px); }
     .btn-cn { background:linear-gradient(135deg,#f59e0b,#ff4757); color:#fff; }
     .btn-tg { background:rgba(31,111,235,.15); border:1px solid var(--blue); color:#79c0ff; }
+    .btn-wo { background:rgba(124,58,237,.18); border:1px solid #7c3aed; color:#ddd6fe; }
     .tabs { display:flex; gap:8px; overflow-x:auto; margin:14px 0 10px; padding-bottom:4px; scrollbar-width:none; }
     .tabs::-webkit-scrollbar { display:none; }
-    .tab-btn { background:var(--card); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:999px; cursor:pointer; white-space:nowrap; font-size:.82rem; font-weight:600; }
+    .tab-btn { background:var(--card); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:999px; cursor:pointer; white-space:nowrap; font-size:.82rem; font-weight:600; min-height:36px; }
     .tab-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
-    .guide-box { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; display:none; }
+    .guide-box { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:14px; display:none; }
     .guide-box.show { display:block; }
-    .guide-box h2 { color:var(--accent); margin-bottom:8px; font-size:1.08rem; }
+    .guide-box h2 { color:var(--accent); margin-bottom:8px; font-size:1.1rem; }
     .guide-box ul { padding-left:18px; line-height:1.7; color:#c9d1d9; font-size:.88rem; }
-    .guide-cta { display:inline-block; margin-top:10px; background:var(--green); color:#fff; text-decoration:none; padding:8px 14px; border-radius:8px; font-size:.82rem; font-weight:700; }
-    .ad-slot { margin:12px 0; text-align:center; min-height:20px; }
+    .guide-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .guide-cta { display:inline-block; background:var(--green); color:#fff; text-decoration:none; padding:9px 14px; border-radius:8px; font-size:.82rem; font-weight:700; }
+    .guide-cta.secondary { background:var(--grad); }
+    .ad-slot { margin:14px 0; text-align:center; min-height:90px; overflow:hidden; max-width:100%; isolation:isolate; border-radius:10px; }
+    .ad-label { font-size:.66rem; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
     .search-box { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
     .search-box input { flex:1; min-width:170px; padding:11px 13px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:.94rem; outline:none; }
+    .search-box input:focus { border-color:var(--accent); }
     button.primary { background:var(--accent); color:#fff; border:none; padding:0 16px; min-height:42px; border-radius:10px; font-weight:800; cursor:pointer; }
     button.surprise { background:var(--grad); color:#fff; border:none; padding:0 14px; min-height:42px; border-radius:10px; font-weight:800; cursor:pointer; font-size:.84rem; }
     .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:13px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; }
-    .poster-wrap { position:relative; cursor:pointer; overflow:hidden; }
-    .poster-wrap img { width:100%; height:225px; object-fit:cover; display:block; }
-    .air-badge { position:absolute; top:7px; left:7px; right:38px; background:rgba(9,13,20,.88); border-left:3px solid var(--accent); color:#ff8b96; font-size:.68rem; font-weight:700; padding:4px 6px; border-radius:5px; }
-    .fav-btn { position:absolute; top:7px; right:7px; width:28px; height:28px; border-radius:50%; border:none; background:rgba(9,13,20,.82); color:#fff; cursor:pointer; font-size:.85rem; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition:transform .18s,border-color .18s; }
+    .card:hover { transform:translateY(-3px); border-color:rgba(255,71,87,.5); }
+    .poster-wrap { position:relative; cursor:pointer; overflow:hidden; aspect-ratio:160/225; background:#121822; }
+    .poster-wrap img { width:100%; height:100%; object-fit:cover; display:block; }
+    .air-badge { position:absolute; top:7px; left:7px; right:38px; background:rgba(9,13,20,.9); border-left:3px solid var(--accent); color:#ff8b96; font-size:.68rem; font-weight:700; padding:4px 6px; border-radius:5px; }
+    .fav-btn { position:absolute; top:7px; right:7px; width:28px; height:28px; border-radius:50%; border:none; background:rgba(9,13,20,.85); color:#fff; cursor:pointer; font-size:.85rem; }
     .card-body { padding:10px; display:flex; flex-direction:column; gap:6px; }
     .card-title { font-size:.88rem; font-weight:700; cursor:pointer; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .card-meta { font-size:.75rem; color:var(--muted); }
@@ -50,6 +136,28 @@
     .buy-btn { background:var(--green); } .merch-btn { background:var(--blue); }
     .skeleton { height:310px; border-radius:12px; background:linear-gradient(90deg,#161b22 25%,#21262d 50%,#161b22 75%); background-size:200% 100%; animation:shimmer 1.2s infinite; }
     @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+    .section-card { margin-top:24px; padding:18px; background:var(--card); border:1px solid var(--border); border-radius:14px; }
+    .section-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+    .section-head h2 { font-size:1.12rem; color:var(--text); }
+    .filter-pills { display:flex; gap:6px; flex-wrap:wrap; }
+    .filter-pill { background:var(--bg); border:1px solid var(--border); color:var(--muted); font-size:.76rem; font-weight:700; padding:5px 11px; border-radius:999px; cursor:pointer; }
+    .filter-pill.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .wo-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; }
+    .wo-card { display:flex; flex-direction:column; justify-content:space-between; gap:6px; padding:12px; border-radius:10px; background:var(--card-solid); border:1px solid var(--border); text-decoration:none; color:var(--text); transition:border-color .15s,transform .15s; }
+    .wo-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+    .wo-card strong { font-size:.9rem; color:#fff; }
+    .wo-card span { font-size:.76rem; color:var(--muted); }
+    .wo-tag { display:inline-block; align-self:flex-start; font-size:.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(255,71,87,.14); color:#ff8b96; border:1px solid rgba(255,71,87,.3); }
+    .deals-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+    .deal-card { background:var(--card-solid); border:1px solid var(--border); border-radius:12px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
+    .deal-card h3 { font-size:.95rem; color:#fde68a; }
+    .deal-card p { font-size:.81rem; color:#c9d1d9; }
+    .deal-cta { display:block; text-align:center; padding:9px 12px; border-radius:8px; text-decoration:none; font-weight:800; font-size:.82rem; color:#fff; background:var(--green); }
+    .deal-cta.blue { background:var(--blue); }
+    .deal-cta.grad { background:var(--grad); }
+    .faq-item { border-top:1px solid var(--border); padding-top:10px; margin-top:10px; }
+    .faq-q { font-weight:700; font-size:.92rem; }
+    .faq-a { color:var(--muted); font-size:.84rem; margin-top:4px; }
     .overlay { position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.85); display:none; justify-content:center; align-items:flex-end; }
     .overlay.open { display:flex; }
     .sheet { background:#0d1117; width:100%; max-width:840px; height:92vh; border-radius:18px 18px 0 0; overflow-y:auto; border:1px solid var(--border); position:relative; }
@@ -59,16 +167,18 @@
     .hero-bg img { width:100%; height:100%; object-fit:cover; }
     .hero-bg::after { content:""; position:absolute; inset:0; background:linear-gradient(to bottom,rgba(13,17,23,.2),#0d1117); }
     .hero-content { position:relative; z-index:2; }
-    .hero-poster { width:132px; border-radius:10px; border:2px solid rgba(255,255,255,.2); }
+    .hero-poster { width:132px; height:186px; object-fit:cover; border-radius:10px; border:2px solid rgba(255,255,255,.2); }
     .d-panel { padding:16px; }
-    .meta-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; font-size:.82rem; color:#c9d1d9; margin:12px 0; }
+    .meta-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; font-size:.82rem; color:#c9d1d9; margin:12px 0; }
     .tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
     .tag { background:var(--card); border:1px solid var(--border); color:#ff8b96; padding:4px 9px; border-radius:6px; font-size:.74rem; }
     .comments { margin:10px 16px 28px; padding-top:14px; border-top:1px solid var(--border); }
     .comments textarea,.comments input { width:100%; background:var(--card); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:9px 11px; font-size:.85rem; margin-top:6px; }
     .two-col { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    @media (max-width:480px) { .two-col { grid-template-columns:1fr; } }
     .c-list { margin-top:12px; display:flex; flex-direction:column; gap:8px; }
     .c-item { background:var(--card); border:1px solid var(--border); padding:9px 11px; border-radius:8px; font-size:.84rem; }
+    .c-item.highlight { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); }
     .popup { position:fixed; bottom:16px; left:16px; right:16px; max-width:365px; margin:auto; z-index:80; background:#161b22; border:1px solid #484f58; border-radius:14px; padding:15px; display:none; }
     .popup.show { display:block; }
     .popup-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
@@ -76,52 +186,145 @@
     .popup-opt.selected { border-color:var(--accent); background:rgba(255,71,87,.15); }
     .other-box { display:none; margin-top:10px; } .other-box.show { display:block; }
     .other-box input { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:9px; border-radius:8px; margin:6px 0; }
-    .ab-wall { position:fixed; inset:0; z-index:9999; background:rgba(9,11,16,.96); display:none; align-items:center; justify-content:center; padding:18px; }
-    .ab-wall.active { display:flex; }
-    .ab-card { background:#161b22; border:1px solid var(--accent); border-radius:16px; max-width:400px; width:100%; padding:22px; text-align:center; }
-    .links-box { margin-top:24px; padding:14px; background:var(--card); border:1px solid var(--border); border-radius:12px; font-size:.84rem; line-height:1.8; }
-    .links-box a { color:#58a6ff; text-decoration:none; }
-    footer { text-align:center; color:var(--muted); font-size:.78rem; margin-top:20px; padding-top:14px; border-top:1px solid var(--border); }
+    footer { text-align:center; color:var(--muted); font-size:.78rem; margin-top:24px; padding-top:16px; border-top:1px solid var(--border); }
+    footer a { color:#79c0ff; text-decoration:none; }
   </style>
 </head>
 <body>
+  <div class="read-progress" id="readProgress"></div>
+
+  <nav class="sticky-toc" aria-label="Primary quick navigation">
+    <a class="toc-brand" href="/">⛩️ KomaVelt</a>
+    <div class="toc-links">
+      <a class="toc-pill" href="#catalog">Catalog</a>
+      <a class="toc-pill" href="#watch-orders">Watch Orders</a>
+      <a class="toc-pill" href="#deals-tools">Manga &amp; Tools</a>
+      <a class="toc-pill" href="/donghua-manhua.html">Donghua Hub</a>
+      <a class="toc-pill" href="#faq">FAQ</a>
+    </div>
+  </nav>
+
   <div class="top-notice show" id="topNotice">
-    <span id="topNoticeText">✨ Welcome to KomaVelt, nakama! 💖 So glad you're here — grab your favorite watch orders, explore 5,000+ Donghua, and make yourself at home! 🎌🔥</span>
+    <span id="topNoticeText">✨ Welcome to KomaVelt, nakama! 💖 Grab canon watch orders, explore 5,000+ Donghua, and shop curated manga box set deals! 🎌🔥</span>
   </div>
+
   <header>
-    <img src="/assets/Komavelt.gif" alt="KomaVelt" style="width:88px;height:88px;border-radius:16px;object-fit:cover;margin-bottom:6px;border:1px solid var(--border);" />
+    <img src="/assets/Komavelt.gif" alt="KomaVelt Anime &amp; Manga Hub logo" width="88" height="88" style="width:88px;height:88px;border-radius:16px;object-fit:cover;margin-bottom:6px;border:1px solid var(--border);" />
     <h1>KomaVelt</h1>
-    <p>2026 Release Schedules, Canon Watch Orders &amp; Official Manga / Merch Deals</p>
+    <p>2026 Anime Release Schedules, Canon Watch Orders &amp; Official Manga / Merch Deals</p>
     <div class="ctas">
-      <a class="btn-pill btn-cn" href="donghua-manhua.html">🐉 Donghua &amp; Manhua Hub <span style="background:rgba(0,0,0,.3);padding:2px 7px;border-radius:99px;font-size:.72rem;">5,000+ ↗</span></a>
+      <a class="btn-pill btn-cn" href="/donghua-manhua.html">🐉 Donghua &amp; Manhua Hub <span style="background:rgba(0,0,0,.3);padding:2px 7px;border-radius:99px;font-size:.72rem;">5,000+ ↗</span></a>
+      <a class="btn-pill btn-wo" href="#watch-orders">📜 14 Watch Orders</a>
       <a class="btn-pill btn-tg" href="https://t.me/KomaVeltDeals" target="_blank" rel="noopener">✈️ Join @KomaVeltDeals</a>
     </div>
   </header>
+
   <div class="tabs" id="tabsBar"></div>
   <div class="guide-box" id="guideBox"></div>
+
   <div class="ad-slot" id="native-ad-slot">
+    <div class="ad-label">Sponsored</div>
     <script async data-cfasync="false" src="https://bicea.org/21/f1020225a43a6e61284781660ae4e2a1"></script>
     <div id="container-f1020225a43a6e61284781660ae4e2a1"></div>
   </div>
-  <div class="search-box">
-    <input type="text" id="query" placeholder="Search any anime or manga (e.g. Solo Leveling, Chainsaw Man)..." onkeydown="if(event.key==='Enter') searchAnime()" />
-    <button class="primary" onclick="searchAnime()">Search</button>
-    <button class="surprise" onclick="surpriseMe()">🎲 Surprise Me</button>
-  </div>
-  <div id="catalog-status" style="font-size:.78rem;color:var(--muted);margin-bottom:10px;"></div>
-  <div class="grid" id="anime-grid"></div>
-  <div id="load-more-wrap" style="text-align:center;margin-top:16px;display:none;">
-    <button class="primary" id="loadMoreBtn" onclick="loadNextPage()" style="padding:10px 24px;">Load More Titles</button>
-  </div>
-  <div class="links-box" id="watchOrderLinks"></div>
-  <footer>As an Amazon Associate, KomaVelt earns from qualifying purchases. Live data via AniList API.</footer>
+
+  <section id="catalog">
+    <div class="search-box">
+      <input type="text" id="query" placeholder="Search any anime or manga (e.g. Solo Leveling, Chainsaw Man)..." onkeydown="if(event.key==='Enter') searchAnime()" />
+      <button class="primary" onclick="searchAnime()">Search</button>
+      <button class="surprise" onclick="surpriseMe()">🎲 Surprise Me</button>
+    </div>
+    <div id="catalog-status" style="font-size:.78rem;color:var(--muted);margin-bottom:10px;"></div>
+    <div class="grid" id="anime-grid"></div>
+    <div id="load-more-wrap" style="text-align:center;margin-top:16px;display:none;">
+      <button class="primary" id="loadMoreBtn" onclick="loadNextPage()" style="padding:10px 24px;">Load More Titles</button>
+    </div>
+  </section>
+
+  <section class="section-card" id="watch-orders">
+    <div class="section-head">
+      <h2>📜 Canon Watch Orders &amp; Filler Skip Guides</h2>
+      <div class="filter-pills" id="woFilters">
+        <button class="filter-pill active" onclick="filterWatchOrders('all', this)">All (14)</button>
+        <button class="filter-pill" onclick="filterWatchOrders('big', this)">Long-Running</button>
+        <button class="filter-pill" onclick="filterWatchOrders('modern', this)">Modern Hits</button>
+        <button class="filter-pill" onclick="filterWatchOrders('dark', this)">Dark / Seinen</button>
+      </div>
+    </div>
+    <div class="wo-grid" id="watchOrderGrid"></div>
+  </section>
+
+  <section class="section-card" id="deals-tools">
+    <div class="section-head">
+      <h2>🛒 Top Manga Box Sets &amp; KomaVelt Companion Tools</h2>
+    </div>
+    <div class="deals-grid">
+      <article class="deal-card">
+        <div>
+          <span class="wo-tag">BESTSELLER BOX SET</span>
+          <h3 style="margin-top:6px;">Naruto &amp; One Piece Box Sets</h3>
+          <p>Jump straight past anime filler with official Shonen Jump collector box sets and poster booklets.</p>
+        </div>
+        <a class="deal-cta" href="https://www.amazon.in/s?k=Naruto+One+Piece+Manga+Box+Set&amp;tag=aniguide-21" target="_blank" rel="nofollow sponsored noopener">Shop Manga Box Sets on Amazon →</a>
+      </article>
+      <article class="deal-card">
+        <div>
+          <span class="wo-tag">CONTINUE AFTER ANIME</span>
+          <h3 style="margin-top:6px;">JJK Vol. 16+ &amp; Solo Leveling</h3>
+          <p>Read Culling Game, Chainsaw Man Reze/Public Safety, and Solo Leveling full-color manhwa editions.</p>
+        </div>
+        <a class="deal-cta blue" href="https://www.amazon.in/s?k=Jujutsu+Kaisen+Solo+Leveling+Manga&amp;tag=aniguide-21" target="_blank" rel="nofollow sponsored noopener">Grab Sequel Volumes on Amazon →</a>
+      </article>
+      <article class="deal-card">
+        <div>
+          <span class="wo-tag">KOMAVELT HUB</span>
+          <h3 style="margin-top:6px;">5,000+ Donghua &amp; Manhua</h3>
+          <p>Finished Demon Slayer or Solo Leveling? Browse Renegade Immortal, Link Click, and Soul Land.</p>
+        </div>
+        <a class="deal-cta grad" href="/donghua-manhua.html">Explore Donghua Hub →</a>
+      </article>
+      <article class="deal-card">
+        <div>
+          <span class="wo-tag">STREAM &amp; ALERTS</span>
+          <h3 style="margin-top:6px;">AniStream + @KomaVeltDeals</h3>
+          <p>Stream HD episodes on AniStream or get daily manga price drops and new chapter alerts on Telegram.</p>
+        </div>
+        <a class="deal-cta" style="background:#1f6feb;" href="https://anistream.aniguide-hub.workers.dev/watch.html" target="_blank" rel="noopener">Open AniStream Companion →</a>
+      </article>
+    </div>
+  </section>
+
+  <section class="section-card" id="faq">
+    <h2 style="font-size:1.12rem;margin-bottom:6px;">❓ Frequently Asked Questions</h2>
+    <div class="faq-item">
+      <div class="faq-q">How do KomaVelt anime watch orders save time?</div>
+      <div class="faq-a">Every KomaVelt watch order highlights canon episodes, marks anime-only filler arcs to skip, places movies and OVAs in the right timeline spot, and includes an interactive Filler &amp; Hours-Saved Calculator.</div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q">Where can I find the right manga volume after finishing an anime?</div>
+      <div class="faq-a">Each watch-order guide lists the exact manga chapter and volume where the anime ends, with direct links to official manga box sets and editions.</div>
+    </div>
+  </section>
+
+  <footer>
+    <p>As an Amazon Associate, KomaVelt earns from qualifying purchases. Live catalog data via AniList API.</p>
+    <p style="margin-top:6px;">
+      <a href="/donghua-manhua.html">Donghua Hub</a> •
+      <a href="/ads/donghua-guide.html">Beginner Donghua Guide</a> •
+      <a href="/ads/upcoming-manga.html">Upcoming Manga</a> •
+      <a href="/rss.xml">RSS Feed</a> •
+      <a href="/sitemap.xml">Sitemap</a>
+    </p>
+  </footer>
+
   <div class="overlay" id="detailOverlay" onclick="if(event.target===this) closeDetail()">
-    <div class="sheet"><button class="close-btn" onclick="closeDetail()">✕</button><div id="detailContent"></div></div>
+    <div class="sheet"><button class="close-btn" aria-label="Close details" onclick="closeDetail()">✕</button><div id="detailContent"></div></div>
   </div>
+
   <div class="popup" id="surveyPopup">
     <div style="display:flex;justify-content:space-between;align-items:center;">
       <strong id="popupTitle" style="font-size:.9rem;"></strong>
-      <button onclick="closeSurvey()" style="background:none;border:none;color:#fff;font-size:1rem;cursor:pointer;">✕</button>
+      <button onclick="closeSurvey()" aria-label="Close survey" style="background:none;border:none;color:#fff;font-size:1rem;cursor:pointer;">✕</button>
     </div>
     <p style="font-size:.75rem;color:var(--muted);margin-top:4px;">Tap an option &amp; drop an optional comment:</p>
     <div class="popup-grid" id="popupOptions"></div>
@@ -131,95 +334,263 @@
       <button class="surprise" style="width:100%;" onclick="submitOtherSurvey()">Submit Feedback</button>
     </div>
   </div>
-  <div class="ab-wall" id="abWall">
-    <div class="ab-card">
-      <div style="font-size:2.2rem;">🛡️</div>
-      <h2 style="color:var(--accent);margin:8px 0;">Ad Blocker Detected</h2>
-      <p style="color:#c9d1d9;font-size:.86rem;margin-bottom:14px;">KomaVelt stays 100% free thanks to our sponsors. Please disable AdBlock / Brave Shields to continue.</p>
-      <button class="surprise" style="width:100%;" onclick="location.reload()">I've Disabled It — Reload</button>
-    </div>
-  </div>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script>
     const AMAZON_TAG = "aniguide-21", DB_URL = "https://aniguide-web-default-rtdb.asia-southeast1.firebasedatabase.app";
-    try { if (typeof firebase !== "undefined" && !firebase.apps.length) firebase.initializeApp({ databaseURL: DB_URL }); } catch (e) {}
-    const TABS = [["this_month","New This Month"],["this_year","Best of 2026"],["trending","Trending"],["manga","📚 Manga (10k+)"],["saved","❤️ Watchlist"],["naruto","Naruto"],["onepiece","One Piece"],["bleach","Bleach"],["aot","Attack on Titan"],["fate","Fate"],["ds","Demon Slayer"],["jjk","JJK"],["dbz","Dragon Ball"],["hxh","HxH"]];
+    function ensureFirebase() {
+      try {
+        if (typeof firebase !== "undefined" && !firebase.apps.length) firebase.initializeApp({ databaseURL: DB_URL });
+        return typeof firebase !== "undefined" && firebase.apps.length > 0;
+      } catch (e) { return false; }
+    }
+    function escHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    const TABS = [
+      ["this_month","New This Month"],["this_year","Best of 2026"],["trending","Trending"],
+      ["manga","📚 Manga (10k+)"],["saved","❤️ Watchlist"],["naruto","Naruto"],
+      ["onepiece","One Piece"],["bleach","Bleach"],["aot","Attack on Titan"],
+      ["fate","Fate"],["ds","Demon Slayer"],["jjk","JJK"],["dbz","Dragon Ball"],["hxh","HxH"]
+    ];
     const GUIDES = {
-      naruto:{t:"Naruto & Shippuden Filler Skip",q:"Naruto+Manga+Box+Set",l:["<b>Naruto:</b> Watch 1–25, 27–96, 98–100, 107–135. Skip 136–219.","<b>Shippuden:</b> Skip filler arcs; watch <i>The Last</i> after Ep 493."]},
-      onepiece:{t:"One Piece Essential Watch Order",q:"One+Piece+Manga+Box+Set",l:["<b>East Blue:</b> 1–61 (Skip 54–60).","<b>Arcs:</b> G-8 (196–206), Marineford (385–516), Wano (890–1085), Egghead (1086+)."]},
-      bleach:{t:"Bleach & TYBW Filler Skip Guide",q:"Bleach+Manga+Box+Set",l:["<b>Skip:</b> Bount (64–108), New Captain (168–189), Zanpakuto (230–265).","<b>Sequel:</b> <i>TYBW</i> is 100% Canon."]},
-      aot:{t:"Attack on Titan Complete Order",q:"Attack+on+Titan+Manga+Box+Set",l:["S1 (1–25) → No Regrets OVA → S2 → S3 → Final Season (60–87) → Final Chapters Specials 1 & 2."]},
-      fate:{t:"Fate Series Recommended Order",q:"Fate+stay+night+manga",l:["1. <b>Unlimited Blade Works (2014)</b> → 2. <b>Heaven's Feel Trilogy</b> → 3. <b>Fate/Zero</b>."]},
-      ds:{t:"Demon Slayer Chronological Order",q:"Demon+Slayer+Manga+Box+Set",l:["S1 → Mugen Train → Entertainment District → Swordsmith Village → Hashira Training → Infinity Castle."]},
-      jjk:{t:"Jujutsu Kaisen Watch Order",q:"Jujutsu+Kaisen+Manga+Set",l:["<b>Release:</b> S1 (1–24) → <i>JJK 0</i> Movie → S2 (25–47)."]},
-      dbz:{t:"Dragon Ball Canon Order",q:"Dragon+Ball+Z+Manga+Box+Set",l:["Dragon Ball (1–153) → DBZ Kai (1–167) → DB Super (1–131) → Broly → Super Hero → Daima."]},
-      hxh:{t:"Hunter x Hunter (2011) Guide",q:"Hunter+x+Hunter+Manga",l:["Ep 1–148 (100% Canon — skip recap Ep 13 & 26)."]}
+      naruto:{t:"Naruto & Shippuden Filler Skip",slug:"naruto",q:"Naruto+Manga+Box+Set",l:["<b>Naruto:</b> Watch 1–25, 27–96, 98–100, 107–135. Skip 136–219.","<b>Shippuden:</b> Skip filler arcs; watch <i>The Last</i> after Ep 493."]},
+      onepiece:{t:"One Piece Essential Watch Order",slug:"one-piece",q:"One+Piece+Manga+Box+Set",l:["<b>East Blue:</b> 1–61 (Skip 54–60).","<b>Arcs:</b> G-8 (196–206), Marineford (385–516), Wano (890–1085), Egghead (1086+)."]},
+      bleach:{t:"Bleach & TYBW Filler Skip Guide",slug:"bleach",q:"Bleach+Manga+Box+Set",l:["<b>Skip:</b> Bount (64–108), New Captain (168–189), Zanpakuto (230–265).","<b>Sequel:</b> <i>TYBW</i> is 100% Canon."]},
+      aot:{t:"Attack on Titan Complete Order",slug:"attack-on-titan",q:"Attack+on+Titan+Manga+Box+Set",l:["S1 (1–25) → No Regrets OVA → S2 → S3 → Final Season (60–87) → Final Chapters Specials 1 & 2."]},
+      fate:{t:"Fate Series Recommended Order",slug:"fate-series",q:"Fate+stay+night+manga",l:["1. <b>Unlimited Blade Works (2014)</b> → 2. <b>Heaven's Feel Trilogy</b> → 3. <b>Fate/Zero</b>."]},
+      ds:{t:"Demon Slayer Chronological Order",slug:"demon-slayer",q:"Demon+Slayer+Manga+Box+Set",l:["S1 → Mugen Train → Entertainment District → Swordsmith Village → Hashira Training → Infinity Castle."]},
+      jjk:{t:"Jujutsu Kaisen Watch Order",slug:"jujutsu-kaisen",q:"Jujutsu+Kaisen+Manga+Set",l:["<b>Release:</b> S1 (1–24) → <i>JJK 0</i> Movie → S2 (25–47) → Culling Game (Vol. 16+)."]},
+      dbz:{t:"Dragon Ball Canon Order",slug:"dragon-ball",q:"Dragon+Ball+Z+Manga+Box+Set",l:["Dragon Ball (1–153) → DBZ Kai (1–167) → DB Super (1–131) → Broly → Super Hero → Daima."]},
+      hxh:{t:"Hunter x Hunter (2011) Guide",slug:"hunter-x-hunter",q:"Hunter+x+Hunter+Manga",l:["Ep 1–148 (100% Canon — skip recap Ep 13 & 26)."]}
     };
-    const FOOTER_GUIDES = ["naruto","one-piece","bleach","solo-leveling","chainsaw-man","dandadan","attack-on-titan","jujutsu-kaisen","demon-slayer","my-hero-academia","black-clover","fate-series","dragon-ball","hunter-x-hunter"];
+    const WATCH_ORDERS = [
+      {slug:"naruto",name:"Naruto & Shippuden",cat:"big",meta:"Save 150+ hrs • 295 filler skipped"},
+      {slug:"one-piece",name:"One Piece",cat:"big",meta:"East Blue to Egghead + G-8"},
+      {slug:"bleach",name:"Bleach & TYBW",cat:"big",meta:"Skip Bount & filler • TYBW Canon"},
+      {slug:"dragon-ball",name:"Dragon Ball",cat:"big",meta:"Zero filler with DBZ Kai + Daima"},
+      {slug:"hunter-x-hunter",name:"Hunter x Hunter (2011)",cat:"big",meta:"148 eps • Only 2 recaps"},
+      {slug:"black-clover",name:"Black Clover",cat:"big",meta:"170 eps + Wizard King movie"},
+      {slug:"jujutsu-kaisen",name:"Jujutsu Kaisen",cat:"modern",meta:"S1 → JJK 0 → Shibuya → Vol. 16"},
+      {slug:"solo-leveling",name:"Solo Leveling",cat:"modern",meta:"S1 + S2 Arise → Manhwa Ch. 111"},
+      {slug:"demon-slayer",name:"Demon Slayer",cat:"modern",meta:"Mugen Train → Infinity Castle"},
+      {slug:"my-hero-academia",name:"My Hero Academia",cat:"modern",meta:"Seasons 1–8 + 4 Canon Movies"},
+      {slug:"dandadan",name:"Dan Da Dan",cat:"modern",meta:"Zero filler • S1, S2 & Manga"},
+      {slug:"attack-on-titan",name:"Attack on Titan",cat:"dark",meta:"Seasons 1–4 + OVAs + Specials"},
+      {slug:"chainsaw-man",name:"Chainsaw Man",cat:"dark",meta:"Season 1 + Reze Arc Movie"},
+      {slug:"fate-series",name:"Fate Series",cat:"dark",meta:"UBW → Heaven's Feel → Fate/Zero"}
+    ];
     const QUESTIONS = [
       {id:"q_source",title:"Where did you discover KomaVelt? ✨",opts:["Instagram","YouTube","Telegram","Pinterest","Google","Other"]},
       {id:"q_fav",title:"What do you enjoy most on KomaVelt? 🔥",opts:["Watch Orders","Donghua Hub","2026 Schedule","Manga Deals","Other"]},
       {id:"q_next",title:"What should we add next? 💡",opts:["More Donghua","Filler Calc","Manga Picks","Merch Deals","Other"]}
     ];
-    document.getElementById("tabsBar").innerHTML = TABS.map(([id,l],i)=>`<button class="tab-btn ${i===0?'active':''}" onclick="showTab('${id}',this)">${l}</button>`).join("");
-    document.getElementById("watchOrderLinks").innerHTML = `<strong style="color:var(--accent);display:block;margin-bottom:4px;">Full Watch Order &amp; Filler Guides:</strong>` + FOOTER_GUIDES.map(s=>`<a href="watch-orders/${s}-watch-order.html">${s.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}</a>`).join(" • ");
+
+    document.getElementById("tabsBar").innerHTML = TABS.map(([id,l],i)=>`<button class="tab-btn ${i===0?'active':''}" data-tab="${id}" onclick="showTab('${id}',this)">${l}</button>`).join("");
+
+    function renderWatchOrderGrid(cat = "all") {
+      const list = cat === "all" ? WATCH_ORDERS : WATCH_ORDERS.filter(w => w.cat === cat);
+      document.getElementById("watchOrderGrid").innerHTML = list.map(w => `
+        <a class="wo-card" href="/watch-orders/${w.slug}-watch-order.html">
+          <span class="wo-tag">${w.cat === "big" ? "LONG-RUNNING" : w.cat === "modern" ? "MODERN HIT" : "DARK / SEINEN"}</span>
+          <strong>${escHtml(w.name)} Watch Order</strong>
+          <span>${escHtml(w.meta)} →</span>
+        </a>
+      `).join("");
+    }
+    function filterWatchOrders(cat, btn) {
+      document.querySelectorAll("#woFilters .filter-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderWatchOrderGrid(cat);
+    }
+    renderWatchOrderGrid("all");
+
     const cache = {}; let page=1, mode="this_month", searchQ=null, hasNext=true, loading=false, activePopId="q_source", selOpt="";
-    const getSaved = () => JSON.parse(localStorage.getItem("kv_saved")||"{}");
-    function toggleSave(e,id){e.stopPropagation();const s=getSaved();if(s[id])delete s[id];else if(cache[id])s[id]=cache[id];localStorage.setItem("kv_saved",JSON.stringify(s));e.currentTarget.textContent=s[id]?"❤️":"🤍";if(mode==="saved")renderCards(Object.values(s),false);}
-    function fmtSched(m){if(m.nextAiringEpisode){const d=new Date(m.nextAiringEpisode.airingAt*1000);return`Ep ${m.nextAiringEpisode.episode} • ${d.toLocaleDateString(undefined,{day:"2-digit",month:"short"})}`;}return`${m.season||""} ${m.seasonYear||"2026"}`.trim();}
+    const getSaved = () => { try { return JSON.parse(localStorage.getItem("kv_saved")||"{}"); } catch { return {}; } };
+
+    function toggleSave(e,id){
+      e.stopPropagation();
+      const s=getSaved();
+      if(s[id]) delete s[id]; else if(cache[id]) s[id]=cache[id];
+      localStorage.setItem("kv_saved",JSON.stringify(s));
+      e.currentTarget.textContent=s[id]?"❤️":"🤍";
+      if(mode==="saved") renderCards(Object.values(s),false);
+    }
+
+    function fmtSched(m){
+      if(m.nextAiringEpisode){
+        const d=new Date(m.nextAiringEpisode.airingAt*1000);
+        return `Ep ${m.nextAiringEpisode.episode} • ${d.toLocaleDateString(undefined,{day:"2-digit",month:"short"})}`;
+      }
+      return `${m.season||""} ${m.seasonYear||"2026"}`.trim();
+    }
+
     function showTab(tab,btn){
-      document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));btn.classList.add("active");
+      document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+      if(btn) btn.classList.add("active");
       const gBox=document.getElementById("guideBox");
-      if(GUIDES[tab]){const g=GUIDES[tab];gBox.innerHTML=`<h2>${g.t}</h2><ul>${g.l.map(x=>`<li>${x}</li>`).join("")}</ul><a class="guide-cta" href="https://www.amazon.in/s?k=${g.q}&tag=${AMAZON_TAG}" target="_blank" rel="nofollow noopener">Shop Official Manga Box Sets on Amazon</a>`;gBox.classList.add("show");return;}
+      if(GUIDES[tab]){
+        const g=GUIDES[tab];
+        gBox.innerHTML=`<h2>${g.t}</h2><ul>${g.l.map(x=>`<li>${x}</li>`).join("")}</ul>
+          <div class="guide-actions">
+            <a class="guide-cta secondary" href="/watch-orders/${g.slug}-watch-order.html">Open Full Canon Guide &amp; Calculator →</a>
+            <a class="guide-cta" href="https://www.amazon.in/s?k=${g.q}&amp;tag=${AMAZON_TAG}" target="_blank" rel="nofollow sponsored noopener">Shop Official Manga Box Sets on Amazon</a>
+          </div>`;
+        gBox.classList.add("show");
+        return;
+      }
       gBox.classList.remove("show");
-      if(tab==="saved"){mode="saved";const list=Object.values(getSaved());document.getElementById("load-more-wrap").style.display="none";document.getElementById("catalog-status").textContent=`❤️ ${list.length} Saved Titles in Your Watchlist`;renderCards(list,false);return;}
+      if(tab==="saved"){
+        mode="saved";
+        const list=Object.values(getSaved());
+        document.getElementById("load-more-wrap").style.display="none";
+        document.getElementById("catalog-status").textContent=`❤️ ${list.length} Saved Titles in Your Watchlist`;
+        renderCards(list,false);
+        return;
+      }
       loadAnime(null,tab,false);
     }
+
     function renderCards(list,append){
       const grid=document.getElementById("anime-grid"),saved=getSaved();
       if(!append&&!list.length){grid.innerHTML="<p style='color:var(--muted);'>No titles found here yet.</p>";return;}
       const html=list.map(a=>{
-        cache[a.id]=a;const t=a.title.english||a.title.romaji;
-        const badge=a.type==="MANGA"?`MANGA • ${a.chapters?a.chapters+" Ch":a.status}`:fmtSched(a);
+        cache[a.id]=a;
+        const t=a.title.english||a.title.romaji||"Untitled";
+        const safeT=escHtml(t);
+        const badge=escHtml(a.type==="MANGA"?`MANGA • ${a.chapters?a.chapters+" Ch":a.status}`:fmtSched(a));
         const meta=`⭐ ${a.averageScore?(a.averageScore/10).toFixed(1):"New"} • ${a.type==="MANGA"?(a.volumes?a.volumes+" Vols":a.status):(a.episodes||"?")+" Eps"}`;
-        return`<div class="card"><div class="poster-wrap" onclick="openDetail(${a.id})"><img src="${a.coverImage.large}" alt="${t}" loading="lazy" /><div class="air-badge">${badge}</div><button class="fav-btn" onclick="toggleSave(event,${a.id})">${saved[a.id]?"❤️":"🤍"}</button></div><div class="card-body"><div class="card-title" onclick="openDetail(${a.id})">${t}</div><div class="card-meta">${meta}</div><div class="btn-row"><a class="buy-btn" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' manga box set')}&tag=${AMAZON_TAG}" target="_blank" rel="nofollow noopener">Manga Box Sets</a><a class="merch-btn" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' action figure hoodie')}&tag=${AMAZON_TAG}" target="_blank" rel="nofollow noopener">Figures &amp; Hoodies</a></div></div></div>`;
+        return `<div class="card">
+          <div class="poster-wrap" onclick="openDetail(${a.id})">
+            <img src="${escHtml(a.coverImage.large)}" alt="${safeT}" width="160" height="225" loading="lazy" decoding="async" />
+            <div class="air-badge">${badge}</div>
+            <button class="fav-btn" aria-label="Save ${safeT} to watchlist" onclick="toggleSave(event,${a.id})">${saved[a.id]?"❤️":"🤍"}</button>
+          </div>
+          <div class="card-body">
+            <div class="card-title" onclick="openDetail(${a.id})">${safeT}</div>
+            <div class="card-meta">${escHtml(meta)}</div>
+            <div class="btn-row">
+              <a class="buy-btn" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' manga box set')}&amp;tag=${AMAZON_TAG}" target="_blank" rel="nofollow sponsored noopener">Manga Box Sets</a>
+              <a class="merch-btn" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' action figure hoodie')}&amp;tag=${AMAZON_TAG}" target="_blank" rel="nofollow sponsored noopener">Figures &amp; Hoodies</a>
+            </div>
+          </div>
+        </div>`;
       }).join("");
       append?grid.insertAdjacentHTML("beforeend",html):(grid.innerHTML=html);
     }
+
     async function loadAnime(q=null,m="this_month",append=false){
       if(loading)return;loading=true;const grid=document.getElementById("anime-grid"),wrap=document.getElementById("load-more-wrap");
       if(!append){page=1;mode=m;searchQ=q;grid.innerHTML=Array(10).fill('<div class="skeleton"></div>').join("");wrap.style.display="none";}
       const vars={page,type:m==="manga"?"MANGA":"ANIME",sort:q?["SEARCH_MATCH"]:m==="this_year"?["SCORE_DESC"]:m==="manga"?["POPULARITY_DESC"]:["TRENDING_DESC"]};
       if(q)vars.search=q;else if(m==="this_month"){vars.season="FALL";vars.seasonYear=2026;}else if(m==="this_year")vars.seasonYear=2026;
       const gql=`query($page:Int,$search:String,$season:MediaSeason,$seasonYear:Int,$type:MediaType,$sort:[MediaSort]){Page(page:$page,perPage:40){pageInfo{total hasNextPage}media(search:$search,season:$season,seasonYear:$seasonYear,type:$type,sort:$sort,isAdult:false){id type chapters volumes title{english romaji native}format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres}}}`;
-      try{const res=await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:vars})});const pd=(await res.json()).data.Page;hasNext=pd.pageInfo.hasNextPage;renderCards(pd.media,append);document.getElementById("catalog-status").textContent=`Showing ${grid.querySelectorAll(".card").length} of ${(pd.pageInfo.total||10000).toLocaleString()} titles`;wrap.style.display=hasNext?"block":"none";}
-      catch{if(!append)grid.innerHTML="Could not load catalog.";}finally{loading=false;}
+      try{
+        const res=await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:vars})});
+        const json=await res.json();
+        const pd=json?.data?.Page;
+        if(!pd) throw new Error("Empty AniList response");
+        hasNext=pd.pageInfo.hasNextPage;
+        renderCards(pd.media,append);
+        document.getElementById("catalog-status").textContent=`Showing ${grid.querySelectorAll(".card").length} of ${(pd.pageInfo.total||10000).toLocaleString()} titles`;
+        wrap.style.display=hasNext?"block":"none";
+      } catch {
+        if(!append) grid.innerHTML="<p style='color:var(--muted);'>Could not load catalog right now. Try searching or browsing our Watch Orders below.</p>";
+      } finally { loading=false; }
     }
+
+    async function fetchMediaById(id) {
+      if (cache[id]) return cache[id];
+      const gql = `query($id:Int){Media(id:$id,isAdult:false){id type chapters volumes title{english romaji native}format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres}}`;
+      try {
+        const res = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:{id:Number(id)}})});
+        const media = (await res.json())?.data?.Media;
+        if (media) cache[media.id] = media;
+        return media || null;
+      } catch { return null; }
+    }
+
     const loadNextPage=()=>{if(hasNext&&!loading&&mode!=="saved"){page++;loadAnime(searchQ,mode,true);}};
     const searchAnime=()=>loadAnime(document.getElementById("query").value.trim()||null,mode==="saved"?"trending":mode,false);
     const surpriseMe=()=>{const ids=Object.keys(cache);if(ids.length)openDetail(Number(ids[Math.floor(Math.random()*ids.length)]));};
-    window.addEventListener("scroll",()=>{if(innerHeight+scrollY>=document.body.offsetHeight-600)loadNextPage();});
-    async function openDetail(id){
-      const a=cache[id];if(!a)return;const t=a.title.english||a.title.romaji;
-      document.getElementById("detailContent").innerHTML=`<div class="hero"><div class="hero-bg"><img src="${a.bannerImage||a.coverImage.extraLarge}" /></div><div class="hero-content"><img class="hero-poster" src="${a.coverImage.extraLarge}" /><h2 style="margin-top:8px;">${t}</h2><p style="font-size:.8rem;color:var(--muted);">${a.title.romaji} • ${fmtSched(a)}</p><div style="display:flex;gap:8px;justify-content:center;margin-top:10px;"><a class="buy-btn" style="padding:8px 14px;" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' manga box set')}&tag=${AMAZON_TAG}" target="_blank">Buy Manga</a><a class="merch-btn" style="padding:8px 14px;" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' figure hoodie')}&tag=${AMAZON_TAG}" target="_blank">Merch</a></div></div></div><div class="d-panel"><p style="font-size:.86rem;line-height:1.6;color:#c9d1d9;">${(a.description||"Summary coming soon.").replace(/<[^>]*>/g,"")}</p><div class="meta-grid"><div><b>Type:</b> ${a.format||"TV"}</div><div><b>Status:</b> ${a.status}</div><div><b>Episodes:</b> ${a.episodes||"Ongoing"}</div><div><b>Score:</b> ${a.averageScore||"New"}%</div></div><div class="tags">${(a.genres||[]).map(g=>`<span class="tag">${g}</span>`).join("")}</div></div><div class="comments"><h3>Comments</h3><textarea id="cText" rows="2" placeholder="Write a comment *"></textarea><div class="two-col"><input id="cName" value="${localStorage.getItem('ag_name')||''}" placeholder="Name *" /><input id="cEmail" value="${localStorage.getItem('ag_email')||''}" placeholder="Email *" /></div><button class="surprise" style="margin-top:8px;padding:0 18px;" onclick="postComment(${id})">Post Comment</button><div class="c-list" id="cList"></div></div>`;
-      document.getElementById("detailOverlay").classList.add("open");loadComments(id);
+
+    window.addEventListener("scroll",()=>{
+      const docH = document.documentElement.scrollHeight - window.innerHeight;
+      if (docH > 0) document.getElementById("readProgress").style.width = Math.min(100, (window.scrollY / docH) * 100) + "%";
+      if(innerHeight+scrollY>=document.body.offsetHeight-600)loadNextPage();
+    },{passive:true});
+
+    async function openDetail(id, highlightCommentId = null){
+      const a=cache[id];if(!a)return;const t=a.title.english||a.title.romaji||"Untitled";
+      const safeT=escHtml(t), safeRomaji=escHtml(a.title.romaji||""), desc=escHtml((a.description||"Summary coming soon.").replace(/<[^>]*>/g,""));
+      document.getElementById("detailContent").innerHTML=`<div class="hero"><div class="hero-bg"><img src="${escHtml(a.bannerImage||a.coverImage.extraLarge)}" alt="" /></div><div class="hero-content"><img class="hero-poster" src="${escHtml(a.coverImage.extraLarge)}" alt="${safeT}" width="132" height="186" /><h2 style="margin-top:8px;">${safeT}</h2><p style="font-size:.8rem;color:var(--muted);">${safeRomaji} • ${escHtml(fmtSched(a))}</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;"><a class="buy-btn" style="padding:8px 14px;" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' manga box set')}&amp;tag=${AMAZON_TAG}" target="_blank" rel="nofollow sponsored noopener">Buy Manga</a><a class="merch-btn" style="padding:8px 14px;" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' figure hoodie')}&amp;tag=${AMAZON_TAG}" target="_blank" rel="nofollow sponsored noopener">Figures &amp; Merch</a></div></div></div><div class="d-panel"><p style="font-size:.86rem;line-height:1.6;color:#c9d1d9;">${desc}</p><div class="meta-grid"><div><b>Type:</b> ${escHtml(a.format||"TV")}</div><div><b>Status:</b> ${escHtml(a.status||"")}</div><div><b>Episodes:</b> ${escHtml(a.episodes||"Ongoing")}</div><div><b>Score:</b> ${escHtml(a.averageScore||"New")}%</div></div><div class="tags">${(a.genres||[]).map(g=>`<span class="tag">${escHtml(g)}</span>`).join("")}</div></div><div class="comments"><h3>Comments</h3><textarea id="cText" rows="2" placeholder="Write a comment *"></textarea><div class="two-col"><input id="cName" value="${escHtml(localStorage.getItem('ag_name')||'')}" placeholder="Name *" /><input id="cEmail" value="${escHtml(localStorage.getItem('ag_email')||'')}" placeholder="Email *" /></div><button class="surprise" style="margin-top:8px;padding:0 18px;" onclick="postComment(${a.id})">Post Comment</button><div class="c-list" id="cList"></div></div>`;
+      document.getElementById("detailOverlay").classList.add("open");
+      loadComments(a.id, highlightCommentId);
     }
     const closeDetail=()=>document.getElementById("detailOverlay").classList.remove("open");
-    async function loadComments(id){try{const d=await(await fetch(`${DB_URL}/comments/${id}.json`)).json();document.getElementById("cList").innerHTML=d?Object.values(d).reverse().map(c=>`<div class="c-item"><strong style="color:#ff8b96;">${c.name}</strong> <small style="color:var(--muted);">${c.date}</small><p style="margin-top:4px;">${c.text}</p></div>`).join(""):""}catch{}}
-    async function postComment(id){const text=document.getElementById("cText").value.trim(),name=document.getElementById("cName").value.trim(),email=document.getElementById("cEmail").value.trim();if(!text||!name||!email)return alert("Enter Comment, Name, and Email.");localStorage.setItem("ag_name",name);localStorage.setItem("ag_email",email);await fetch(`${DB_URL}/comments/${id}.json`,{method:"POST",body:JSON.stringify({name,text,animeTitle:cache[id]?.title?.english||"",seen:false,date:new Date().toLocaleDateString()})});document.getElementById("cText").value="";loadComments(id);}
+
+    async function loadComments(id, highlightCommentId = null){
+      try{
+        const d=await(await fetch(`${DB_URL}/comments/${id}.json`)).json();
+        document.getElementById("cList").innerHTML=d?Object.entries(d).reverse().map(([cid,c])=>`<div class="c-item ${highlightCommentId===cid?'highlight':''}"><strong style="color:#ff8b96;">${escHtml(c.name)}</strong> <small style="color:var(--muted);">${escHtml(c.date||'')}</small><p style="margin-top:4px;">${escHtml(c.text)}</p></div>`).join(""):"";
+      }catch{}
+    }
+
+    async function postComment(id){
+      const text=document.getElementById("cText").value.trim(),name=document.getElementById("cName").value.trim(),email=document.getElementById("cEmail").value.trim();
+      if(!text||!name||!email)return alert("Enter Comment, Name, and Email.");
+      localStorage.setItem("ag_name",name);localStorage.setItem("ag_email",email);
+      await fetch(`${DB_URL}/comments/${id}.json`,{method:"POST",body:JSON.stringify({name,text,animeTitle:cache[id]?.title?.english||cache[id]?.title?.romaji||"",seen:false,date:new Date().toLocaleDateString()})});
+      document.getElementById("cText").value="";
+      loadComments(id);
+    }
+
     async function initConfig(){
       const q=QUESTIONS[new Date().getDate()%QUESTIONS.length];let title=q.title,opts=q.opts,show=true;activePopId=q.id;
       try{const cfg=await(await fetch(`${DB_URL}/site_config.json`)).json();if(cfg?.notice){if(cfg.notice.active&&cfg.notice.text)document.getElementById("topNoticeText").textContent=cfg.notice.text;else if(cfg.notice.active===false)document.getElementById("topNotice").classList.remove("show");}if(cfg?.popup){if(cfg.popup.active===false)show=false;else if(cfg.popup.id){activePopId=cfg.popup.id;title=cfg.popup.title||title;opts=cfg.popup.options||opts;}}}catch{}
-      if(show&&!localStorage.getItem("ag_seen_"+activePopId)){document.getElementById("popupTitle").textContent=title;document.getElementById("popupOptions").innerHTML=opts.map(o=>`<button class="popup-opt" onclick="pickOpt(this,'${o.replace(/'/g,"")}')">${o}</button>`).join("");setTimeout(()=>document.getElementById("surveyPopup").classList.add("show"),5500);}
+      if(show&&!localStorage.getItem("ag_seen_"+activePopId)){document.getElementById("popupTitle").textContent=title;document.getElementById("popupOptions").innerHTML=opts.map(o=>`<button class="popup-opt" onclick="pickOpt(this,'${escHtml(o).replace(/'/g,"")}')">${escHtml(o)}</button>`).join("");setTimeout(()=>document.getElementById("surveyPopup").classList.add("show"),5500);}
     }
-    function pickOpt(btn,src){document.querySelectorAll(".popup-opt").forEach(b=>b.classList.remove("selected"));btn.classList.add("selected");selOpt=src;document.getElementById("otherLabel").innerHTML=src.toLowerCase().includes("other")?'Please specify <span style="color:var(--accent)">*</span>':`Selected "${src}" — optional comment:`;document.getElementById("otherBox").classList.add("show");document.getElementById("otherInput").focus();}
+
+    function pickOpt(btn,src){document.querySelectorAll(".popup-opt").forEach(b=>b.classList.remove("selected"));btn.classList.add("selected");selOpt=src;document.getElementById("otherLabel").innerHTML=src.toLowerCase().includes("other")?'Please specify <span style="color:var(--accent)">*</span>':`Selected "${escHtml(src)}" — optional comment:`;document.getElementById("otherBox").classList.add("show");document.getElementById("otherInput").focus();}
     function submitOtherSurvey(){const detail=document.getElementById("otherInput").value.trim();if(selOpt.toLowerCase().includes("other")&&!detail)return alert("Please write a short comment.");localStorage.setItem("ag_seen_"+activePopId,detail||selOpt);document.getElementById("surveyPopup").classList.remove("show");fetch(`${DB_URL}/visitor_sources.json`,{method:"POST",body:JSON.stringify({popupId:activePopId,source:selOpt||"Other",detail,time:Date.now()})});}
     const closeSurvey=()=>{localStorage.setItem("ag_seen_"+activePopId,"dismissed");document.getElementById("surveyPopup").classList.remove("show");};
-    (function(){if(location.search.includes("admin=true"))localStorage.setItem("aniguide_ignore_me","true");if(localStorage.getItem("aniguide_ignore_me")==="true"||typeof firebase==="undefined"||!firebase.apps.length)return;const db=firebase.database(),slug="home";if(!sessionStorage.getItem("viewed_"+slug)){db.ref(`analytics/views/${slug}`).set(firebase.database.ServerValue.increment(1));sessionStorage.setItem("viewed_"+slug,"1");}db.ref(".info/connected").on("value",s=>{if(s.val()){const r=db.ref("analytics/online").push();r.onDisconnect().remove();r.set({page:slug,joinedAt:firebase.database.ServerValue.TIMESTAMP});}});})();
-    window.addEventListener("load",()=>{initConfig();fetch("https://bicea.org/21/f1020225a43a6e61284781660ae4e2a1",{method:"HEAD",mode:"no-cors",cache:"no-store"}).catch(()=>{document.getElementById("abWall").classList.add("active");});});
-    loadAnime();
+
+    function initAnalytics(){
+      if(location.search.includes("admin=true")) localStorage.setItem("aniguide_ignore_me","true");
+      if(localStorage.getItem("aniguide_ignore_me")==="true"||!ensureFirebase()) return;
+      const db=firebase.database(),slug="home";
+      if(!sessionStorage.getItem("viewed_"+slug)){db.ref(`analytics/views/${slug}`).set(firebase.database.ServerValue.increment(1));sessionStorage.setItem("viewed_"+slug,"1");}
+      db.ref(".info/connected").on("value",s=>{if(s.val()){const r=db.ref("analytics/online").push();r.onDisconnect().remove();r.set({page:slug,joinedAt:firebase.database.ServerValue.TIMESTAMP});}});
+    }
+
+    async function handleDeepLinks() {
+      const params = new URLSearchParams(location.search);
+      const qParam = params.get("q");
+      const tabParam = params.get("tab");
+      const mediaId = params.get("manga") || params.get("anime");
+      const commentId = params.get("comment");
+
+      if (qParam) {
+        document.getElementById("query").value = qParam;
+        await loadAnime(qParam, "trending", false);
+      } else if (tabParam) {
+        const btn = document.querySelector(`.tab-btn[data-tab="${CSS.escape(tabParam)}"]`);
+        if (btn) showTab(tabParam, btn);
+        else await loadAnime();
+      } else {
+        await loadAnime();
+      }
+
+      if (mediaId) {
+        const m = await fetchMediaById(mediaId);
+        if (m) openDetail(m.id, commentId);
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => { initAnalytics(); initConfig(); handleDeepLinks(); });
   </script>
-  <script data-cfasync="false" src="https://bicea.org/14/1ecfac0403e1bd6f4edc371cd8359df1"></script>
+  <script defer data-cfasync="false" src="https://bicea.org/14/1ecfac0403e1bd6f4edc371cd8359df1"></script>
 </body>
 </html>

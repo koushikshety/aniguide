@@ -1,0 +1,35 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/assets/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/pins/*
+  Cache-Control: public, max-age=86400
+
+/reels/*
+  Cache-Control: public, max-age=86400
+
+/Music/*
+  Cache-Control: public, max-age=604800
+
+/watch-orders/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/sitemap.xml
+  Cache-Control: public, max-age=900
+
+/rss.xml
+  Cache-Control: public, max-age=900
+
+/robots.txt
+  Cache-Control: public, max-age=3600
+
+/admin.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/ads/index.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store

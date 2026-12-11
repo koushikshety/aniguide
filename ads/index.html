@@ -3,16 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AniGuide Ad & Monetization Panel</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>KomaVelt Ad &amp; Monetization Panel</title>
+  <link rel="icon" type="image/png" href="/assets/Komavelt.png" />
   <style>
-    :root { --bg:#0f1117; --card:#181c26; --border:#2a3040; --text:#f1f5f9; --muted:#94a3b8; --accent:#ef4444; --ok:#22c55e; }
+    :root { --bg:#090d14; --card:#161b22; --border:#30363d; --text:#f0f6fc; --muted:#8b949e; --accent:#ff4757; --ok:#22c55e; }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px; }
-    .wrap { max-width:900px; margin:0 auto; }
-    h1 { font-size:1.3rem; margin:0 0 6px; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px; overflow-x:hidden; }
+    .wrap { max-width:920px; margin:0 auto; }
+    .top-nav { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; font-size:.84rem; }
+    .top-nav a { color:#79c0ff; text-decoration:none; }
+    h1 { font-size:1.35rem; margin:0 0 6px; }
     h2 { font-size:1.05rem; margin:0 0 8px; }
     .sub { color:var(--muted); font-size:0.86rem; margin-bottom:14px; }
-    input, textarea { width:100%; background:#10141d; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px; font-size:0.88rem; margin-bottom:10px; }
+    input, textarea { width:100%; background:#0d1117; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px; font-size:0.88rem; margin-bottom:10px; }
     textarea { min-height:70px; font-family:monospace; }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:12px; margin-bottom:18px; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
@@ -25,7 +29,12 @@
 </head>
 <body>
   <div class="wrap">
-    <h1>AniGuide Ad & Monetization Panel</h1>
+    <div class="top-nav">
+      <a href="/index.html">← KomaVelt Home</a>
+      <a href="/admin.html">Admin Dashboard</a>
+      <a href="/donghua-manhua.html">Donghua Hub</a>
+    </div>
+    <h1>KomaVelt Ad &amp; Monetization Panel</h1>
     <p class="sub">Copy Reels hooks, ManyChat DMs, Pinterest SEO copy, Amazon (<code>aniguide-21</code>) links, and Adsterra snippets.</p>
     <input id="searchInput" type="search" placeholder="Filter campaigns..." />
     <div id="grid" class="grid"></div>
@@ -49,6 +58,9 @@
     const grid = document.getElementById("grid");
     const toast = document.getElementById("toast");
 
+    function escHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
     function showToast(msg) {
       toast.textContent = msg;
       toast.style.display = "block";
@@ -61,11 +73,11 @@
     function copyField(idx, type) {
       const c = filtered[idx];
       if (!c) return;
-      if (type === "hook") copyText(c.hookHeadline + "\n\n" + c.hookBody, "Ad Hook");
-      if (type === "dm") copyText(c.dmReply, "ManyChat DM");
-      if (type === "pin") copyText((c.pinterestTitle || c.title) + "\n\n" + (c.pinterestDesc || c.hookBody), "Pinterest Copy");
-      if (type === "amazon") copyText(c.amazonUrl || c.targetUrl, "Amazon Link");
-      if (type === "tg") copyText("🔥 " + c.title + "\n\n" + c.hookHeadline + "\n" + c.hookBody + "\n\n👉 " + c.targetUrl + "\n\n🔔 Follow @KomaVeltDeals for more!", "Telegram Post");
+      if (type === "hook") copyText((c.hookHeadline || "") + "\n\n" + (c.hookBody || ""), "Ad Hook");
+      if (type === "dm") copyText(c.dmReply || "", "ManyChat DM");
+      if (type === "pin") copyText((c.pinterestTitle || c.title || "") + "\n\n" + (c.pinterestDesc || c.hookBody || ""), "Pinterest Copy");
+      if (type === "amazon") copyText(c.amazonUrl || c.targetUrl || "", "Amazon Link");
+      if (type === "tg") copyText("🔥 " + (c.title || "") + "\n\n" + (c.hookHeadline || "") + "\n" + (c.hookBody || "") + "\n\n👉 " + (c.targetUrl || "") + "\n\n🔔 Follow @KomaVeltDeals for more!", "Telegram Post");
     }
     function saveVault() {
       localStorage.setItem("adsterra_native", document.getElementById("nativeSlot").value);
@@ -77,25 +89,25 @@
 
     function render() {
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
-      filtered = campaigns.filter(c => (c.title + c.hookHeadline + c.targetUrl).toLowerCase().includes(q));
+      filtered = campaigns.filter(c => ((c.title || "") + (c.hookHeadline || "") + (c.targetUrl || "")).toLowerCase().includes(q));
       grid.innerHTML = filtered.map((c, i) => `
         <article class="card">
-          <span class="tag">${c.channel} • ${c.keyword}</span>
-          <h2>${c.title}</h2>
-          <p style="font-size:0.88rem;margin:6px 0;"><strong>${c.hookHeadline}</strong></p>
-          <p style="color:#cbd5e1;font-size:0.84rem;margin:0 0 8px;">${c.hookBody}</p>
+          <span class="tag">${escHtml(c.channel)} • ${escHtml(c.keyword)}</span>
+          <h2>${escHtml(c.title)}</h2>
+          <p style="font-size:0.88rem;margin:6px 0;"><strong>${escHtml(c.hookHeadline)}</strong></p>
+          <p style="color:#cbd5e1;font-size:0.84rem;margin:0 0 8px;">${escHtml(c.hookBody)}</p>
           <div class="btns">
             <button type="button" onclick="copyField(${i}, 'hook')">Copy Hook</button>
             <button type="button" class="sec" onclick="copyField(${i}, 'dm')">Copy DM</button>
             <button type="button" class="sec" onclick="copyField(${i}, 'pin')">Copy Pin</button>
             <button type="button" class="sec" onclick="copyField(${i}, 'amazon')">Copy Amazon</button>
             <button type="button" class="sec" onclick="copyField(${i}, 'tg')">Copy Telegram</button>
-            <a class="btn sec" href="${c.targetUrl}" target="_blank">Open Page</a>
+            <a class="btn sec" href="${escHtml(c.targetUrl)}" target="_blank" rel="noopener">Open Page</a>
           </div>
         </article>
       `).join("");
     }
-    fetch("./campaigns.json?v=" + Date.now()).then(r => r.json()).then(d => { campaigns = d; render(); });
+    fetch("./campaigns.json?v=" + Date.now()).then(r => r.json()).then(d => { campaigns = Array.isArray(d) ? d : []; render(); }).catch(() => { grid.innerHTML = "<p>Could not load campaigns.json</p>"; });
     document.getElementById("searchInput").addEventListener("input", render);
   </script>
 </body>

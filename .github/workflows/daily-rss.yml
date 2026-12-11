@@ -34,11 +34,11 @@ jobs:
           rm -f reels/tmp_*.jpg
           python generate_rss.py
 
-      - name: Commit and push rss.xml, pins, and reels
+      - name: Commit and push rss.xml, sitemap.xml, pins, and reels
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A rss.xml pins/ reels/ ads/campaigns.json
+          git add -A rss.xml sitemap.xml pins/ reels/ ads/campaigns.json
           [ -f posted_history.json ] && git add posted_history.json || true
           git diff --staged --quiet || git commit -m "Auto-update daily rss.xml, pins & reels"
           git pull --rebase --autostash origin main

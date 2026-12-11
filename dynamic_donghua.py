@@ -47,7 +47,8 @@ def update_daily_donghua(post_to_telegram_fn=None):
         genres = ", ".join((m.get("genres") or ["Action", "Fantasy"])[:3])
         score = m.get("averageScore") or 80
         raw_desc = re.sub(r"<[^>]+>", "", m.get("description") or "")
-        short_desc = html.unescape(raw_desc).strip()[:150].rstrip() + "..."
+        clean_desc = html.unescape(raw_desc).strip()
+        short_desc = (clean_desc[:150].rstrip() + "...") if len(clean_desc) > 150 else clean_desc
         target = f"{SITE_URL}donghua-manhua.html?utm_source=social&utm_medium=daily_donghua"
 
         campaigns.insert(0, {
@@ -77,6 +78,9 @@ def update_daily_donghua(post_to_telegram_fn=None):
                     post_to_telegram_fn(tmp_img, f"{title} (Donghua)", genres, short_desc, tg_link)
                 except Exception as e:
                     print("Donghua TG post error:", e)
+                finally:
+                    if os.path.exists(tmp_img):
+                        os.remove(tmp_img)
 
     with open(camp_path, "w", encoding="utf-8") as f:
         json.dump(campaigns, f, indent=2, ensure_ascii=False)

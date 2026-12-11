@@ -1,6 +1,10 @@
 .git
+.github
 .gitignore
+.DS_Store
 README.md
 wrangler.jsonc
 __pycache__
-__pycache__
+*.py
+*.pyc
+posted_history.json

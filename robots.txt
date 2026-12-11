@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /admin.html
+Disallow: /ads/index.html
 Sitemap: https://aniguide.aniguide-hub.workers.dev/sitemap.xml
