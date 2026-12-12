@@ -43,5 +43,28 @@
   "85470": "2026-12-11",
   "32921": "2026-12-12",
   "87459": "2026-12-12",
-  "31630": "2026-12-12"
+  "31630": "2026-12-12",
+  "30743": "2026-12-12",
+  "30004": "2026-12-12",
+  "87208": "2026-12-12",
+  "_donghua_posts": {
+    "2026-12-12": {
+      "id": 141953,
+      "date": "2026-12-12",
+      "title": "False Memory (2026)",
+      "genres": "Action, Drama, Mystery",
+      "score": 87,
+      "synopsis": "In his desperate quest to return to the past, Guan Chao scours the world for \"Pyrolite\" — the energy source capable of powering the Time Gun.",
+      "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+      "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+      "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+      "reel_file": "reels/donghua_141953_20261212.mp4",
+      "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141953_20261212.mp4",
+      "telegram": true,
+      "instagram": false,
+      "instagram_id": "",
+      "youtube": false,
+      "youtube_id": ""
+    }
+  }
 }
