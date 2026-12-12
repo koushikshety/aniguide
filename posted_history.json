@@ -48,23 +48,46 @@
   "30004": "2026-12-12",
   "87208": "2026-12-12",
   "_donghua_posts": {
-    "2026-12-12": {
-      "id": 141953,
-      "date": "2026-12-12",
-      "title": "False Memory (2026)",
-      "genres": "Action, Drama, Mystery",
-      "score": 87,
-      "synopsis": "In his desperate quest to return to the past, Guan Chao scours the world for \"Pyrolite\" — the energy source capable of powering the Time Gun.",
-      "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-      "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
-      "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-      "reel_file": "reels/donghua_141953_20261212.mp4",
-      "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141953_20261212.mp4",
-      "telegram": true,
-      "instagram": true,
-      "instagram_id": "18000645060111304",
-      "youtube": true,
-      "youtube_id": "Y2nnRdurpfQ"
-    }
-  }
+    "2026-12-12": [
+      {
+        "id": 141953,
+        "date": "2026-12-12",
+        "title": "False Memory (2026)",
+        "genres": "Action, Drama, Mystery",
+        "score": 87,
+        "synopsis": "In his desperate quest to return to the past, Guan Chao scours the world for \"Pyrolite\" — the energy source capable of powering the Time Gun.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_141953_20261212.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141953_20261212.mp4",
+        "telegram": true,
+        "instagram": true,
+        "instagram_id": "18000645060111304",
+        "youtube": true,
+        "youtube_id": "Y2nnRdurpfQ"
+      },
+      {
+        "id": 97616,
+        "date": "2026-12-12",
+        "title": "TO BE HERO",
+        "genres": "Comedy",
+        "score": 65,
+        "synopsis": "Handsome, divorced and with a teen daughter living with him, our hero is a “bad father” who works as a toilet seat designer.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_97616_20261212.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_97616_20261212.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "111189": "2026-12-12",
+  "101557": "2026-12-12",
+  "30872": "2026-12-12"
 }
