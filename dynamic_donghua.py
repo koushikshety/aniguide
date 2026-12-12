@@ -52,28 +52,11 @@ def _cover_url(item):
     return cov.get("extraLarge") or cov.get("large") or ""
 
 
-def _select_daily_donghua(items, donghua_history, today_iso):
-    """Pick today's featured Donghua item deterministically, keeping same item on re-runs."""
-    existing = donghua_history.get(today_iso)
-    if isinstance(existing, dict) and existing.get("id"):
-        for m in items:
-            if m.get("id") == existing["id"]:
-                return m
-
-    recent_ids = {
-        v.get("id") for v in donghua_history.values()
-        if isinstance(v, dict) and v.get("id")
-    }
-    with_cover = [m for m in items if _cover_url(m)] or items
-    fresh = [m for m in with_cover if m.get("id") not in recent_ids]
-    pool = fresh or with_cover
-    return max(pool, key=lambda x: x.get("averageScore") or 0)
-
-
-def _cleanup_old_donghua_reels(keep_path):
-    """Remove previous days' generated Donghua MP4s so GitHub Pages stays clean and uncached."""
+def _cleanup_old_donghua_reels(keep_paths):
+    """Remove previous days' generated Donghua MP4s while keeping all of today's reels."""
+    keep_abs = {os.path.abspath(p) for p in keep_paths if p}
     for old_path in glob.glob(os.path.join(REELS_DIR, "donghua_*.mp4")):
-        if os.path.abspath(old_path) != os.path.abspath(keep_path):
+        if os.path.abspath(old_path) not in keep_abs:
             try:
                 os.remove(old_path)
             except OSError as err:
@@ -81,7 +64,7 @@ def _cleanup_old_donghua_reels(keep_path):
 
 
 def _generate_donghua_reel(item, reel_path):
-    """Build the 2-slide 1080x1920 MP4 reel for today's featured Donghua item."""
+    """Build the 2-slide 1080x1920 MP4 reel for a daily Donghua item."""
     if os.path.exists(reel_path) and os.path.getsize(reel_path) > 0:
         print(f"[Donghua] Reusing existing reel: {reel_path}")
         return True
@@ -106,7 +89,6 @@ def _generate_donghua_reel(item, reel_path):
         build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="DONGHUA")
         build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="DONGHUA")
         create_reel_video(tmp_s1, tmp_s2, reel_path)
-        _cleanup_old_donghua_reels(reel_path)
         print(f"[Donghua] Generated reel: {reel_path}")
         return True
     except Exception as err:
@@ -136,11 +118,11 @@ def update_daily_donghua(post_to_telegram_fn=None):
             items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
     except Exception as e:
         print("Dynamic Donghua fetch error:", e)
-        return None
+        return []
 
     if not items:
         print("Dynamic Donghua fetch returned 0 items.")
-        return None
+        return []
 
     # Load existing campaigns.json and keep static non-dynamic entries
     camp_path = "ads/campaigns.json"
@@ -155,12 +137,17 @@ def update_daily_donghua(post_to_telegram_fn=None):
         donghua_history = {}
         history[DONGHUA_HISTORY_KEY] = donghua_history
 
-    existing_entry = donghua_history.get(today_iso) if isinstance(donghua_history.get(today_iso), dict) else {}
-    tg_already_posted = bool(existing_entry.get("telegram"))
+    existing_raw = donghua_history.get(today_iso)
+    if isinstance(existing_raw, list):
+        existing_list = existing_raw
+    elif isinstance(existing_raw, dict):
+        existing_list = [existing_raw]
+    else:
+        existing_list = []
+    existing_by_id = {e.get("id"): e for e in existing_list if isinstance(e, dict) and e.get("id")}
 
-    featured = _select_daily_donghua(items, donghua_history, today_iso)
-    featured_meta = None
-    tg_posted_any = False
+    today_entries = []
+    keep_reel_paths = set()
 
     for m in items:
         title = sanitize_text(m["title"].get("english") or m["title"].get("romaji") or "Top Donghua")
@@ -185,57 +172,60 @@ def update_daily_donghua(post_to_telegram_fn=None):
             "targetUrl": target,
         })
 
-        if m.get("id") == featured.get("id"):
-            reel_filename = f"donghua_{m['id']}_{date_tag}.mp4"
-            reel_path = f"{REELS_DIR}/{reel_filename}"
-            reel_ok = _generate_donghua_reel(m, reel_path)
-            featured_meta = {
-                "id": m["id"],
-                "date": today_iso,
-                "title": title,
-                "genres": genres,
-                "score": score,
-                "synopsis": short_desc,
-                "amazon_url": AMAZON_AFFILIATE_URL,
-                "watch_url": WATCH_URL,
-                "hashtags": DONGHUA_HASHTAGS,
-                "reel_file": reel_path if reel_ok else "",
-                "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}" if reel_ok else "",
-                "telegram": tg_already_posted,
-                "instagram": bool(existing_entry.get("instagram")),
-                "instagram_id": existing_entry.get("instagram_id", ""),
-                "youtube": bool(existing_entry.get("youtube")),
-                "youtube_id": existing_entry.get("youtube_id", ""),
-            }
+        prev = existing_by_id.get(m.get("id"), {})
+        reel_filename = f"donghua_{m['id']}_{date_tag}.mp4"
+        reel_path = f"{REELS_DIR}/{reel_filename}"
+        reel_ok = _generate_donghua_reel(m, reel_path)
+        if reel_ok:
+            keep_reel_paths.add(reel_path)
 
-        # Post today's dynamic Donghua to Telegram if not already posted today
-        if post_to_telegram_fn and not tg_already_posted:
-            img_url = _cover_url(m)
-            if img_url:
-                tmp_img = f"/tmp/donghua_{m['id']}.jpg"
-                try:
-                    req_img = urllib.request.Request(img_url, headers={"User-Agent": "Mozilla/5.0"})
-                    with urllib.request.urlopen(req_img, timeout=20) as r, open(tmp_img, "wb") as out_f:
-                        out_f.write(r.read())
-                    tg_link = f"{WATCH_URL}?utm_source=telegram&utm_medium=channel"
-                    if post_to_telegram_fn(tmp_img, f"{title} (Donghua)", genres, short_desc, tg_link):
-                        tg_posted_any = True
-                except Exception as e:
-                    print("Donghua TG post error:", e)
-                finally:
-                    if os.path.exists(tmp_img):
-                        os.remove(tmp_img)
+        tg_done = bool(prev.get("telegram"))
+        if post_to_telegram_fn:
+            if tg_done:
+                print(f"[Telegram] Donghua '{title}' already posted for {today_iso}, skipping duplicate.")
+            else:
+                img_url = _cover_url(m)
+                if img_url:
+                    tmp_img = f"/tmp/donghua_{m['id']}.jpg"
+                    try:
+                        req_img = urllib.request.Request(img_url, headers={"User-Agent": "Mozilla/5.0"})
+                        with urllib.request.urlopen(req_img, timeout=20) as r, open(tmp_img, "wb") as out_f:
+                            out_f.write(r.read())
+                        tg_link = f"{WATCH_URL}?utm_source=telegram&utm_medium=channel"
+                        if post_to_telegram_fn(tmp_img, f"{title} (Donghua)", genres, short_desc, tg_link):
+                            tg_done = True
+                    except Exception as e:
+                        print(f"Donghua TG post error ({title}):", e)
+                    finally:
+                        if os.path.exists(tmp_img):
+                            os.remove(tmp_img)
 
-    if tg_already_posted:
-        print(f"[Telegram] Donghua already posted for {today_iso}, skipping duplicate.")
-    elif featured_meta and tg_posted_any:
-        featured_meta["telegram"] = True
+        today_entries.append({
+            "id": m["id"],
+            "date": today_iso,
+            "title": title,
+            "genres": genres,
+            "score": score,
+            "synopsis": short_desc,
+            "amazon_url": AMAZON_AFFILIATE_URL,
+            "watch_url": WATCH_URL,
+            "hashtags": DONGHUA_HASHTAGS,
+            "reel_file": reel_path if reel_ok else "",
+            "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}" if reel_ok else "",
+            "telegram": tg_done,
+            "instagram": bool(prev.get("instagram")),
+            "instagram_id": prev.get("instagram_id", ""),
+            "youtube": bool(prev.get("youtube")),
+            "youtube_id": prev.get("youtube_id", ""),
+        })
 
-    if featured_meta:
-        donghua_history[today_iso] = featured_meta
+    _cleanup_old_donghua_reels(keep_reel_paths)
+
+    if today_entries:
+        donghua_history[today_iso] = today_entries
         save_history(history)
 
     with open(camp_path, "w", encoding="utf-8") as f:
         json.dump(campaigns, f, indent=2, ensure_ascii=False)
-    print(f"Updated {camp_path} with {len(items)} dynamic Donghua for day {day_num}")
-    return featured_meta
+    print(f"Updated {camp_path} with {len(items)} dynamic Donghua and {len(keep_reel_paths)} reel(s) for day {day_num}")
+    return today_entries

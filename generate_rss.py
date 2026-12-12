@@ -96,7 +96,7 @@ def save_history(history):
         if k == "_donghua_posts" and isinstance(v, dict):
             pruned[k] = {
                 dk: dv for dk, dv in v.items()
-                if isinstance(dk, str) and dk >= cutoff and isinstance(dv, dict)
+                if isinstance(dk, str) and dk >= cutoff and isinstance(dv, (dict, list))
             }
         elif isinstance(v, str) and v >= cutoff:
             pruned[k] = v

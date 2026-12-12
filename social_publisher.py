@@ -279,7 +279,7 @@ def upload_to_instagram(video_url, item):
 
 
 def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
-    """Publish today's generated Donghua reel to YouTube Shorts & Instagram Reels with duplicate guards."""
+    """Publish all of today's generated Donghua reels to YouTube Shorts & Instagram Reels with duplicate guards."""
     today_iso = date_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     history = load_posted_history(history_file)
     donghua_posts = history.get(DONGHUA_HISTORY_KEY)
@@ -287,40 +287,54 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         print("[Social] No Donghua post records found in posted_history.json. Nothing to publish.")
         return
 
-    entry = donghua_posts.get(today_iso)
-    if not isinstance(entry, dict):
+    raw_entries = donghua_posts.get(today_iso)
+    if raw_entries is None:
         latest_key = sorted(donghua_posts.keys())[-1]
-        entry = donghua_posts[latest_key]
+        raw_entries = donghua_posts[latest_key]
         print(f"[Social] No entry for {today_iso}; using latest Donghua entry ({latest_key}).")
 
-    title = entry.get("title", "Unknown Donghua")
-    reel_file = entry.get("reel_file", "")
-    reel_url = entry.get("reel_url", "")
-    print(f"[Social] Processing daily Donghua '{title}' (id={entry.get('id')}, reel={reel_file})")
-
-    if entry.get("youtube"):
-        print(f"[YouTube] Already posted for {entry.get('date', today_iso)} (id={entry.get('youtube_id')}), skipping.")
+    if isinstance(raw_entries, dict):
+        entries = [raw_entries]
+    elif isinstance(raw_entries, list):
+        entries = [e for e in raw_entries if isinstance(e, dict)]
     else:
-        try:
-            yt_id = upload_to_youtube(reel_file, entry)
-            if yt_id:
-                entry["youtube"] = True
-                entry["youtube_id"] = yt_id
-                save_posted_history(history, history_file)
-        except Exception as err:
-            print(f"[YouTube] Upload failed (continuing): {err}")
+        entries = []
 
-    if entry.get("instagram"):
-        print(f"[Instagram] Already posted for {entry.get('date', today_iso)} (id={entry.get('instagram_id')}), skipping.")
-    else:
-        try:
-            ig_id = upload_to_instagram(reel_url, entry)
-            if ig_id:
-                entry["instagram"] = True
-                entry["instagram_id"] = ig_id
-                save_posted_history(history, history_file)
-        except Exception as err:
-            print(f"[Instagram] Upload failed (continuing): {err}")
+    if not entries:
+        print("[Social] No valid Donghua entries to publish.")
+        return
+
+    total = len(entries)
+    print(f"[Social] Found {total} Donghua item(s) to process.")
+    for idx, entry in enumerate(entries, start=1):
+        title = entry.get("title", "Unknown Donghua")
+        reel_file = entry.get("reel_file", "")
+        reel_url = entry.get("reel_url", "")
+        print(f"[Social] ({idx}/{total}) Processing Donghua '{title}' (id={entry.get('id')}, reel={reel_file})")
+
+        if entry.get("youtube"):
+            print(f"[YouTube] ({idx}/{total}) Already posted '{title}' for {entry.get('date', today_iso)} (id={entry.get('youtube_id')}), skipping.")
+        else:
+            try:
+                yt_id = upload_to_youtube(reel_file, entry)
+                if yt_id:
+                    entry["youtube"] = True
+                    entry["youtube_id"] = yt_id
+                    save_posted_history(history, history_file)
+            except Exception as err:
+                print(f"[YouTube] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
+
+        if entry.get("instagram"):
+            print(f"[Instagram] ({idx}/{total}) Already posted '{title}' for {entry.get('date', today_iso)} (id={entry.get('instagram_id')}), skipping.")
+        else:
+            try:
+                ig_id = upload_to_instagram(reel_url, entry)
+                if ig_id:
+                    entry["instagram"] = True
+                    entry["instagram_id"] = ig_id
+                    save_posted_history(history, history_file)
+            except Exception as err:
+                print(f"[Instagram] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
 
 
 if __name__ == "__main__":
