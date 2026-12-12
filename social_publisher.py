@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Social publishing module for KomaVelt daily Donghua reels (YouTube Shorts & Instagram Reels)."""
+import json
+import os
+import re
+import time
+from datetime import datetime, timezone
+
+import requests
+
+SITE_URL = "https://aniguide.aniguide-hub.workers.dev/"
+DONGHUA_HUB_URL = f"{SITE_URL}donghua-manhua.html"
+RAW_BASE = "https://koushikshety.github.io/aniguide/"
+TELEGRAM_CHAT_ID = "@KomaVeltDeals"
+TELEGRAM_URL = "https://t.me/KomaVeltDeals"
+INSTAGRAM_HANDLE = "@komavelt_manga_hub"
+INSTAGRAM_URL = "https://www.instagram.com/komavelt_manga_hub/"
+YOUTUBE_HANDLE = "@KomaVeltMangaHub"
+DEFAULT_HASHTAGS = "#donghua #manhua #anime #komavelt #shorts"
+GRAPH_API_VERSION = "v21.0"
+HISTORY_FILE = "posted_history.json"
+DONGHUA_HISTORY_KEY = "_donghua_posts"
+
+
+def load_posted_history(history_file=HISTORY_FILE):
+    """Load posted_history.json safely as a dictionary."""
+    if not os.path.exists(history_file):
+        return {}
+    try:
+        with open(history_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception as err:
+        print(f"[History] Failed to read {history_file}: {err}")
+        return {}
+
+
+def save_posted_history(history, history_file=HISTORY_FILE):
+    """Persist posted_history.json without disturbing existing manga entries."""
+    with open(history_file, "w", encoding="utf-8") as f:
+        json.dump(history, f, indent=2, ensure_ascii=False)
+
+
+def build_youtube_title(title):
+    """Build a YouTube Shorts title <= 100 chars that always includes #Shorts."""
+    clean = re.sub(r"\s+", " ", (title or "Top Donghua")).strip()
+    suffix = " — Donghua Watch Guide #Shorts"
+    if len(clean) + len(suffix) <= 100:
+        return clean + suffix
+    short_suffix = " #Shorts"
+    max_len = 100 - len(short_suffix)
+    if len(clean) > max_len:
+        clean = clean[: max_len - 3].rstrip() + "..."
+    return clean + short_suffix
+
+
+def build_youtube_description(item):
+    """Build YouTube Shorts description reusing exact donghua metadata, links, and hashtags."""
+    title = (item.get("title") or "Top Donghua").strip()
+    genres = (item.get("genres") or "").strip()
+    synopsis = (item.get("synopsis") or "").strip()
+    watch_url = (item.get("watch_url") or DONGHUA_HUB_URL).strip()
+    amazon_url = (item.get("amazon_url") or "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21").strip()
+    hashtags = (item.get("hashtags") or DEFAULT_HASHTAGS).strip()
+
+    header = f"{title} ({genres}) — Must-Watch Donghua!" if genres else f"{title} — Must-Watch Donghua!"
+    lines = [header]
+    if synopsis:
+        lines.extend(["", synopsis])
+    lines.extend([
+        "",
+        f"Donghua & Manhua Watch Hub: {watch_url}",
+        f"Manga & Box Set Deals (Amazon India): {amazon_url}",
+        f"Telegram Deals ({TELEGRAM_CHAT_ID}): {TELEGRAM_URL}",
+        f"Instagram ({INSTAGRAM_HANDLE}): {INSTAGRAM_URL}",
+        "",
+        "As an Amazon Associate I earn from qualifying purchases.",
+        "",
+        f"#Shorts {hashtags}",
+    ])
+    return "\n".join(lines)[:4900]
+
+
+def build_youtube_tags(item):
+    """Build up to 8 clean YouTube tags from genres and core Donghua keywords."""
+    base = ["donghua", "manhua", "anime", "komavelt", "shorts"]
+    raw_genres = [g.strip().lower() for g in str(item.get("genres") or "").split(",") if g.strip()]
+    seen, tags = set(), []
+    for tag in base + raw_genres:
+        clean = re.sub(r"[^a-zA-Z0-9 ]", "", tag).strip()
+        if clean and clean.lower() not in seen:
+            seen.add(clean.lower())
+            tags.append(clean[:30])
+    return tags[:8]
+
+
+def build_instagram_caption(item):
+    """Build Instagram Reels caption reusing exact donghua metadata, links, and hashtags."""
+    title = (item.get("title") or "Top Donghua").strip()
+    genres = (item.get("genres") or "").strip()
+    synopsis = (item.get("synopsis") or "").strip()
+    watch_url = (item.get("watch_url") or DONGHUA_HUB_URL).strip()
+    hashtags = (item.get("hashtags") or DEFAULT_HASHTAGS).strip()
+
+    header = f"🔥 Stop sleeping on {title} ({genres})!" if genres else f"🔥 Stop sleeping on {title}!"
+    parts = [header]
+    if synopsis:
+        parts.extend(["", synopsis])
+    parts.extend([
+        "",
+        "💬 Comment DONGHUA for the watch guide & check the link in bio!",
+        f"🐉 5,000+ Donghua & Manhua Hub: {watch_url}",
+        f"📢 Telegram ({TELEGRAM_CHAT_ID}): {TELEGRAM_URL}",
+        f"📸 Follow {INSTAGRAM_HANDLE} for daily anime, donghua & manga picks!",
+        "",
+        hashtags,
+    ])
+    return "\n".join(parts)[:2100]
+
+
+def upload_to_youtube(video_path, item):
+    """Upload the daily Donghua reel to YouTube Shorts as public."""
+    client_id = os.getenv("YT_CLIENT_ID", "").strip()
+    client_secret = os.getenv("YT_CLIENT_SECRET", "").strip()
+    refresh_token = os.getenv("YT_REFRESH_TOKEN", "").strip()
+    if not (client_id and client_secret and refresh_token):
+        print("[YouTube] Skipped (missing YT_CLIENT_ID / YT_CLIENT_SECRET / YT_REFRESH_TOKEN).")
+        return None
+    if not video_path or not os.path.exists(video_path):
+        raise FileNotFoundError(f"Video file not found for YouTube upload: {video_path}")
+
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+
+    creds = Credentials(
+        None,
+        refresh_token=refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=["https://www.googleapis.com/auth/youtube.upload"],
+    )
+    yt = build("youtube", "v3", credentials=creds)
+
+    yt_title = build_youtube_title(item.get("title"))
+    body = {
+        "snippet": {
+            "title": yt_title,
+            "description": build_youtube_description(item),
+            "tags": build_youtube_tags(item),
+            "categoryId": "24",
+        },
+        "status": {
+            "privacyStatus": "public",
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+    req = yt.videos().insert(
+        part="snippet,status",
+        body=body,
+        media_body=MediaFileUpload(video_path, mimetype="video/mp4", resumable=True),
+    )
+    resp = None
+    while resp is None:
+        _, resp = req.next_chunk()
+    vid = resp["id"]
+    print(f"[YouTube] Uploaded public Short ({YOUTUBE_HANDLE}): https://youtu.be/{vid} | Title: {yt_title}")
+    return vid
+
+
+def wait_for_public_video(video_url, max_attempts=30, interval_sec=10):
+    """Poll the GitHub Pages .mp4 URL until it returns HTTP 200 so Meta never throws a 400 URL-fetch error."""
+    for attempt in range(1, max_attempts + 1):
+        try:
+            resp = requests.head(video_url, allow_redirects=True, timeout=15)
+            if resp.status_code == 405:
+                resp = requests.get(
+                    video_url,
+                    headers={"Range": "bytes=0-1023"},
+                    allow_redirects=True,
+                    stream=True,
+                    timeout=20,
+                )
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            clen = int(resp.headers.get("Content-Length") or 0)
+            if resp.status_code == 200 and "text/html" not in ctype and (clen > 0 or resp.request.method == "GET"):
+                print(f"[Instagram] GitHub Pages URL ready (HTTP 200) on attempt {attempt}/{max_attempts}: {video_url}")
+                time.sleep(5)  # Brief CDN edge propagation buffer before Meta fetches the URL
+                return True
+            print(
+                f"[Instagram] Waiting for GitHub Pages URL (attempt {attempt}/{max_attempts}): "
+                f"HTTP {resp.status_code} (type={ctype or 'unknown'})"
+            )
+        except requests.RequestException as err:
+            print(f"[Instagram] URL poll error (attempt {attempt}/{max_attempts}): {err}")
+        if attempt < max_attempts:
+            time.sleep(interval_sec)
+    raise RuntimeError(f"GitHub Pages video URL did not return HTTP 200 after {max_attempts} attempts: {video_url}")
+
+
+def upload_to_instagram(video_url, item):
+    """Create, poll, and publish an Instagram Reel via Meta Graph API using the public GitHub Pages URL."""
+    token = os.getenv("IG_ACCESS_TOKEN", "").strip()
+    uid = os.getenv("IG_USER_ID", "").strip()
+    if not (token and uid):
+        print("[Instagram] Skipped (missing IG_ACCESS_TOKEN / IG_USER_ID).")
+        return None
+    if not video_url:
+        raise ValueError("Missing public video_url for Instagram Reel upload.")
+
+    wait_for_public_video(video_url)
+
+    caption = build_instagram_caption(item)
+    container_resp = None
+    for attempt in range(1, 4):
+        r = requests.post(
+            f"https://graph.facebook.com/{GRAPH_API_VERSION}/{uid}/media",
+            timeout=60,
+            data={
+                "media_type": "REELS",
+                "video_url": video_url,
+                "caption": caption,
+                "share_to_feed": "true",
+                "access_token": token,
+            },
+        )
+        if r.ok:
+            container_resp = r.json()
+            break
+        print(f"[Instagram] Container creation attempt {attempt}/3 failed: HTTP {r.status_code} {r.text[:300]}")
+        if attempt < 3:
+            time.sleep(10)
+    else:
+        r.raise_for_status()
+
+    cid = container_resp["id"]
+    print(f"[Instagram] Container created ({cid}), polling processing status...")
+    time.sleep(5)
+
+    last_status = {}
+    for attempt in range(1, 37):
+        st_resp = requests.get(
+            f"https://graph.facebook.com/{GRAPH_API_VERSION}/{cid}",
+            timeout=30,
+            params={"fields": "status_code,status", "access_token": token},
+        )
+        st_resp.raise_for_status()
+        last_status = st_resp.json()
+        code = last_status.get("status_code")
+        if code == "FINISHED":
+            print(f"[Instagram] Container {cid} finished processing on poll {attempt}/36.")
+            break
+        if code in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Instagram processing error: {last_status}")
+        time.sleep(10)
+    else:
+        raise RuntimeError(f"Instagram processing timed out: {last_status}")
+
+    pub_resp = None
+    for attempt in range(1, 4):
+        pub = requests.post(
+            f"https://graph.facebook.com/{GRAPH_API_VERSION}/{uid}/media_publish",
+            timeout=60,
+            data={"creation_id": cid, "access_token": token},
+        )
+        if pub.ok:
+            pub_resp = pub.json()
+            break
+        print(f"[Instagram] Publish attempt {attempt}/3 failed: HTTP {pub.status_code} {pub.text[:300]}")
+        if attempt < 3:
+            time.sleep(5)
+    else:
+        pub.raise_for_status()
+
+    media_id = pub_resp.get("id")
+    print(f"[Instagram] Published Reel ({INSTAGRAM_HANDLE}): {pub_resp}")
+    return media_id
+
+
+def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
+    """Publish today's generated Donghua reel to YouTube Shorts & Instagram Reels with duplicate guards."""
+    today_iso = date_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    history = load_posted_history(history_file)
+    donghua_posts = history.get(DONGHUA_HISTORY_KEY)
+    if not isinstance(donghua_posts, dict) or not donghua_posts:
+        print("[Social] No Donghua post records found in posted_history.json. Nothing to publish.")
+        return
+
+    entry = donghua_posts.get(today_iso)
+    if not isinstance(entry, dict):
+        latest_key = sorted(donghua_posts.keys())[-1]
+        entry = donghua_posts[latest_key]
+        print(f"[Social] No entry for {today_iso}; using latest Donghua entry ({latest_key}).")
+
+    title = entry.get("title", "Unknown Donghua")
+    reel_file = entry.get("reel_file", "")
+    reel_url = entry.get("reel_url", "")
+    print(f"[Social] Processing daily Donghua '{title}' (id={entry.get('id')}, reel={reel_file})")
+
+    if entry.get("youtube"):
+        print(f"[YouTube] Already posted for {entry.get('date', today_iso)} (id={entry.get('youtube_id')}), skipping.")
+    else:
+        try:
+            yt_id = upload_to_youtube(reel_file, entry)
+            if yt_id:
+                entry["youtube"] = True
+                entry["youtube_id"] = yt_id
+                save_posted_history(history, history_file)
+        except Exception as err:
+            print(f"[YouTube] Upload failed (continuing): {err}")
+
+    if entry.get("instagram"):
+        print(f"[Instagram] Already posted for {entry.get('date', today_iso)} (id={entry.get('instagram_id')}), skipping.")
+    else:
+        try:
+            ig_id = upload_to_instagram(reel_url, entry)
+            if ig_id:
+                entry["instagram"] = True
+                entry["instagram_id"] = ig_id
+                save_posted_history(history, history_file)
+        except Exception as err:
+            print(f"[Instagram] Upload failed (continuing): {err}")
+
+
+if __name__ == "__main__":
+    publish_daily_donghua()

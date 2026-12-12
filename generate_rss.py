@@ -65,18 +65,19 @@ def clean_hook_sentence(text, max_chars=155):
             return chunk[: idx + 1].strip()
     return chunk.rsplit(" ", 1)[0].rstrip(",;:") + "..."
 
-def pick_hook_badge(genres, score):
+def pick_hook_badge(genres, score, media_label="MANGA"):
     """Strong 3-second on-screen text hook based on rating/genre."""
     g = (genres or "").lower()
     if score and int(score) >= 85:
         return f"{score}% RATED • DON'T SKIP THIS"
     if any(k in g for k in ("horror", "thriller", "psychological", "mystery")):
-        return "DARK MANGA YOU CAN'T PUT DOWN"
+        return f"DARK {media_label} YOU CAN'T PUT DOWN"
     if any(k in g for k in ("action", "fantasy", "adventure")):
-        return "NEXT MANGA OBSESSION • MUST READ"
+        action_verb = "MUST WATCH" if media_label == "DONGHUA" else "MUST READ"
+        return f"NEXT {media_label} OBSESSION • {action_verb}"
     if any(k in g for k in ("romance", "drama", "slice of life")):
-        return "THIS MANGA HITS DIFFERENT"
-    return "STOP SCROLLING • READ THIS NEXT"
+        return f"THIS {media_label} HITS DIFFERENT"
+    return "STOP SCROLLING • WATCH THIS NEXT" if media_label == "DONGHUA" else "STOP SCROLLING • READ THIS NEXT"
 
 def load_history():
     if not os.path.exists(HISTORY_FILE):
@@ -90,13 +91,21 @@ def load_history():
 
 def save_history(history):
     cutoff = (datetime.now(timezone.utc) - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
-    pruned = {k: v for k, v in history.items() if v >= cutoff}
+    pruned = {}
+    for k, v in history.items():
+        if k == "_donghua_posts" and isinstance(v, dict):
+            pruned[k] = {
+                dk: dv for dk, dv in v.items()
+                if isinstance(dk, str) and dk >= cutoff and isinstance(dv, dict)
+            }
+        elif isinstance(v, str) and v >= cutoff:
+            pruned[k] = v
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(pruned, f, indent=2)
+        json.dump(pruned, f, indent=2, ensure_ascii=False)
 
 def is_recently_posted(manga_id, history):
     last_date_str = history.get(str(manga_id))
-    if not last_date_str:
+    if not isinstance(last_date_str, str):
         return False
     try:
         last_date = datetime.strptime(last_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
@@ -132,7 +141,7 @@ def draw_pill(draw, W, y, text, font, bg_color, text_color=(255, 255, 255, 255),
     draw.text(((W - tw) // 2, y + pad_y - 2), text, font=font, fill=text_color)
     return y2
 
-def build_graphic(cover, title, genres, score, W, H, out_path):
+def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANGA"):
     bg = cover.resize((W, H), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(28))
     overlay = Image.new("RGBA", (W, H), (10, 12, 20, 195))
     canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
@@ -140,7 +149,7 @@ def build_graphic(cover, title, genres, score, W, H, out_path):
 
     is_reel = H > 1500
     badge_font = load_font(32 if is_reel else 28, bold=True)
-    badge_text = pick_hook_badge(genres, score) if is_reel else "ORIGINAL MANGA DEALS • AMAZON INDIA"
+    badge_text = pick_hook_badge(genres, score, media_label=media_label) if is_reel else "ORIGINAL MANGA DEALS • AMAZON INDIA"
     draw_pill(draw, W, 140 if is_reel else 40, badge_text, badge_font, (230, 0, 35, 255))
 
     target_h = 880 if is_reel else 650
@@ -177,7 +186,10 @@ def build_graphic(cover, title, genres, score, W, H, out_path):
         y_text += 66 if is_reel else 56
 
     sub_font = load_font(30 if is_reel else 26, bold=False)
-    sub_text = f"{genres}  |  Watch Order & Box Sets" if genres else "Canon Watch Order & Box Sets"
+    if media_label == "DONGHUA":
+        sub_text = f"{genres}  |  Watch Order & Guide" if genres else "Canon Watch Order & Guide"
+    else:
+        sub_text = f"{genres}  |  Watch Order & Box Sets" if genres else "Canon Watch Order & Box Sets"
     sb = draw.textbbox((0, 0), sub_text, font=sub_font)
     draw.text(((W - (sb[2] - sb[0])) // 2, y_text + 16), sub_text, font=sub_font, fill=(200, 210, 225, 255))
 
@@ -191,7 +203,7 @@ def build_graphic(cover, title, genres, score, W, H, out_path):
 
     canvas.convert("RGB").save(out_path, "JPEG", quality=90)
 
-def build_reel_slide2(cover, title, short_desc, out_path):
+def build_reel_slide2(cover, title, short_desc, out_path, media_label="MANGA"):
     W, H = 1080, 1920
     bg = cover.resize((W, H), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(38))
     overlay = Image.new("RGBA", (W, H), (8, 10, 18, 220))
@@ -204,7 +216,12 @@ def build_reel_slide2(cover, title, short_desc, out_path):
     draw.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=32, fill=(255, 255, 255, 22), outline=(255, 255, 255, 65), width=2)
 
     hook_font = load_font(42, bold=False)
-    hook_text = short_desc if short_desc else f"Start {title} the right way — original volumes, India box set deals, and the full canon watch order."
+    fallback_hook = (
+        f"Start {title} the right way — full watch guide, episode order, and 5,000+ donghua."
+        if media_label == "DONGHUA"
+        else f"Start {title} the right way — original volumes, India box set deals, and the full canon watch order."
+    )
+    hook_text = short_desc if short_desc else fallback_hook
     lines = textwrap.wrap(hook_text, width=28)[:7]
     y_text = card_y1 + 85
     for line in lines:
@@ -212,7 +229,8 @@ def build_reel_slide2(cover, title, short_desc, out_path):
         draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=hook_font, fill=(240, 244, 250, 255))
         y_text += 68
 
-    draw_pill(draw, W, 1290, "COMMENT 'MANGA' FOR LINK IN DM", load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
+    cta_pill_text = "COMMENT 'DONGHUA' FOR LINK IN DM" if media_label == "DONGHUA" else "COMMENT 'MANGA' FOR LINK IN DM"
+    draw_pill(draw, W, 1290, cta_pill_text, load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
 
     cta_font = load_font(30, bold=True)
     cta_text = f"KOMAVELT  •  IG: {INSTAGRAM_HANDLE}"
@@ -244,7 +262,7 @@ def create_reel_video(slide1_path, slide2_path, mp4_path):
         "-filter_complex",
         "[0:v]scale=1080:1920,zoompan=z='min(zoom+0.0015,1.08)':d=75:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=25,setsar=1[v0];"
         "[1:v]scale=1080:1920,zoompan=z='min(zoom+0.0015,1.08)':d=75:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=25,setsar=1[v1];"
-        f"[v0][v1]concat=n=2:v=1:a=0[v];{audio_filter}",
+        f"[v0][v1]concat=n=2:v=1:a=0,format=yuv420p[v];{audio_filter}",
         "-map", "[v]", "-map", "[a]",
         "-t", "6",
         "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", "-r", "25",
@@ -259,7 +277,8 @@ def create_reel_video(slide1_path, slide2_path, mp4_path):
 def post_to_telegram(photo_path, title, genres, short_desc, link):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token or not os.path.exists(photo_path):
-        return
+        print(f"[Telegram] Skipped ({title}): missing TELEGRAM_BOT_TOKEN or photo.")
+        return False
     caption = (
         f"🔥 Looking for your next manga obsession? Start with {title}!\n"
         f"🎭 {genres}\n\n"
@@ -271,18 +290,24 @@ def post_to_telegram(photo_path, title, genres, short_desc, link):
         f"📸 Instagram ({INSTAGRAM_HANDLE}): {INSTAGRAM_URL}\n"
         f"💬 Have you read {title} yet? Drop your rating below & join {TELEGRAM_CHAT_ID}!"
     )
-    res = subprocess.run(
-        [
-            "curl", "-sS", "-w", "\nHTTP:%{http_code}", "-X", "POST",
-            f"https://api.telegram.org/bot{token}/sendPhoto",
-            "--form-string", f"chat_id={TELEGRAM_CHAT_ID}",
-            "-F", f"photo=@{photo_path}",
-            "--form-string", f"caption={caption[:1020]}",
-        ],
-        capture_output=True,
-        text=True,
-    )
-    print(f"Telegram post ({title}) [code={res.returncode}]: {res.stdout.strip()} {res.stderr.strip()}")
+    try:
+        res = subprocess.run(
+            [
+                "curl", "-sS", "-w", "\nHTTP:%{http_code}", "-X", "POST",
+                f"https://api.telegram.org/bot{token}/sendPhoto",
+                "--form-string", f"chat_id={TELEGRAM_CHAT_ID}",
+                "-F", f"photo=@{photo_path}",
+                "--form-string", f"caption={caption[:1020]}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        print(f"[Telegram] Post ({title}) [code={res.returncode}]: {res.stdout.strip()} {res.stderr.strip()}")
+        return res.returncode == 0 and "HTTP:200" in res.stdout
+    except Exception as err:
+        print(f"[Telegram] Post failed ({title}): {err}")
+        return False
 
 def fetch_page(page, per_page, sort_by):
     payload = json.dumps({
@@ -411,7 +436,10 @@ def build_rss(items, history):
         tg_link = f"{SITE_URL}?manga={m['id']}&utm_source=telegram&utm_medium=channel"
         guid = f"komavelt-{m['id']}-{date_tag}"
 
-        post_to_telegram(pin_path, title, genres, short_desc, tg_link)
+        try:
+            post_to_telegram(pin_path, title, genres, short_desc, tg_link)
+        except Exception as err:
+            print(f"[Telegram] Manga post error ({title}): {err}")
         history[str(m["id"])] = today_iso
 
         media_tag = (
@@ -518,13 +546,19 @@ def generate_sitemap(output_path="sitemap.xml"):
 
 
 if __name__ == "__main__":
-    history = load_history()
-    manga_list = fetch_manga(history)
-    if not manga_list:
-        manga_list = fetch_manga({})
-    build_rss(manga_list, history)
-    generate_sitemap()
+    import sys
 
-    # Auto-rotate daily Donghua campaigns & Telegram post
-    from dynamic_donghua import update_daily_donghua
-    update_daily_donghua(post_to_telegram)
+    if "--publish-social" in sys.argv:
+        from social_publisher import publish_daily_donghua
+        publish_daily_donghua()
+    else:
+        history = load_history()
+        manga_list = fetch_manga(history)
+        if not manga_list:
+            manga_list = fetch_manga({})
+        build_rss(manga_list, history)
+        generate_sitemap()
+
+        # Auto-rotate daily Donghua campaigns, generate Donghua reel & post to Telegram
+        from dynamic_donghua import update_daily_donghua
+        update_daily_donghua(post_to_telegram)
