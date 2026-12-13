@@ -85,9 +85,50 @@
         "youtube": true,
         "youtube_id": "DvUcEmncVzY"
       }
+    ],
+    "2026-12-13": [
+      {
+        "id": 100294,
+        "date": "2026-12-13",
+        "title": "Full-Time Magister S2",
+        "genres": "Action, Fantasy, Romance",
+        "score": 66,
+        "synopsis": "After defeating Yu Ang at the cost of revealing his lightning element, Mo Fan has been granted seven days to train in the Underground Holy Spring, where...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_100294_20261213.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_100294_20261213.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 98574,
+        "date": "2026-12-13",
+        "title": "Hitori no Shita - The Outcast 2",
+        "genres": "Action, Supernatural",
+        "score": 71,
+        "synopsis": "The second season of Yi Ren Zhi Xia. Note: Airing dates reflect the original airing and premiere dates in China, where it aired earlier than it did in...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_98574_20261213.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_98574_20261213.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
   "101557": "2026-12-12",
-  "30872": "2026-12-12"
+  "30872": "2026-12-12",
+  "33006": "2026-12-13",
+  "86568": "2026-12-13",
+  "30007": "2026-12-13"
 }
