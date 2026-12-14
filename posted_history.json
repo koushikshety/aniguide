@@ -123,6 +123,44 @@
         "youtube": true,
         "youtube_id": "0bBlaclcTog"
       }
+    ],
+    "2026-12-14": [
+      {
+        "id": 100226,
+        "date": "2026-12-14",
+        "title": "EVIL OR LIVE",
+        "genres": "Horror",
+        "score": 51,
+        "synopsis": "In this modern society, a new kind of “illness” is striking young boys and girls; Loneliness, disbelief and outrage push this generation to get more or...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_100226_20261214.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_100226_20261214.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 122508,
+        "date": "2026-12-14",
+        "title": "Biaoren",
+        "genres": "Action, Adventure, Drama",
+        "score": 74,
+        "synopsis": "‘Escort’, refers to paid warriors, their targets of protection, are also referred to targets that are wanted by the government.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_122508_20261214.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_122508_20261214.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -130,5 +168,8 @@
   "30872": "2026-12-12",
   "33006": "2026-12-13",
   "86568": "2026-12-13",
-  "30007": "2026-12-13"
+  "30007": "2026-12-13",
+  "150440": "2026-12-14",
+  "86508": "2026-12-14",
+  "47465": "2026-12-14"
 }
