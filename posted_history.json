@@ -161,6 +161,44 @@
         "youtube": true,
         "youtube_id": "c2PaJhTjv80"
       }
+    ],
+    "2026-12-15": [
+      {
+        "id": 108981,
+        "date": "2026-12-15",
+        "title": "The King's Avatar: For the Glory",
+        "genres": "Action, Drama",
+        "score": 78,
+        "synopsis": "Prequel movie of Quan Zhi Gao Shou (The King's Avatar), dealing with Ye Xiu's original entry into the pro gaming world of Glory, and the first Pro League...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_108981_20261215.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_108981_20261215.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 99707,
+        "date": "2026-12-15",
+        "title": "Rakshasa Street",
+        "genres": "Action, Drama, Supernatural",
+        "score": 70,
+        "synopsis": "Based on the Chinese Manhua. Requiem Street, where evil spirits are attracted to in order to destroy them.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_99707_20261215.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_99707_20261215.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -174,5 +212,8 @@
   "47465": "2026-12-14",
   "30102": "2026-12-14",
   "85165": "2026-12-14",
-  "85442": "2026-12-14"
+  "85442": "2026-12-14",
+  "39982": "2026-12-15",
+  "65003": "2026-12-15",
+  "31224": "2026-12-15"
 }
