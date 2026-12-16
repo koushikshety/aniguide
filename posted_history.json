@@ -199,6 +199,44 @@
         "youtube": true,
         "youtube_id": "5pa7JuNBdOA"
       }
+    ],
+    "2026-12-16": [
+      {
+        "id": 126403,
+        "date": "2026-12-16",
+        "title": "Link Click",
+        "genres": "Drama, Mystery, Supernatural",
+        "score": 86,
+        "synopsis": "In a corner of a bustling city, there is a small shop called \"Time Photo Studio\" operating as usual.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_126403_20261216.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_126403_20261216.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 114121,
+        "date": "2026-12-16",
+        "title": "The Daily Life of the Immortal King",
+        "genres": "Action, Adventure, Comedy",
+        "score": 73,
+        "synopsis": "Wang Ling is a high school student with a cool and carefree demeanor. Coming off as someone with a very low spiritual force, he actually possesses a power...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_114121_20261216.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_114121_20261216.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -215,5 +253,8 @@
   "85442": "2026-12-14",
   "39982": "2026-12-15",
   "65003": "2026-12-15",
-  "31224": "2026-12-15"
+  "31224": "2026-12-15",
+  "109285": "2026-12-16",
+  "30145": "2026-12-16",
+  "76716": "2026-12-16"
 }
