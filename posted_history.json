@@ -252,10 +252,10 @@
         "reel_file": "reels/donghua_98861_20261217.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_98861_20261217.mp4",
         "telegram": true,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18136320628689408",
+        "youtube": true,
+        "youtube_id": "_B_xJBkMvqs"
       },
       {
         "id": 136484,
@@ -270,10 +270,10 @@
         "reel_file": "reels/donghua_136484_20261217.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_136484_20261217.mp4",
         "telegram": true,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18118285580110559",
+        "youtube": true,
+        "youtube_id": "0cdpqdRLYC0"
       }
     ]
   },
