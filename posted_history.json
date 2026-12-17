@@ -237,6 +237,44 @@
         "youtube": true,
         "youtube_id": "nyn8bYPGl-Q"
       }
+    ],
+    "2026-12-17": [
+      {
+        "id": 98861,
+        "date": "2026-12-17",
+        "title": "The King's Avatar",
+        "genres": "Action, Drama",
+        "score": 75,
+        "synopsis": "Widely regarded as a trailblazer and top-tier professional player in the online multiplayer game \"Glory,\" Xiu Ye is dubbed the \"Battle God\" for his skills...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_98861_20261217.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_98861_20261217.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 136484,
+        "date": "2026-12-17",
+        "title": "Link Click Season 2",
+        "genres": "Drama, Mystery, Supernatural",
+        "score": 86,
+        "synopsis": "Cheng Xiaoshi by chance meets Lu Guang, a person possessing super powers, and awakens to his own special ability.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_136484_20261217.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_136484_20261217.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -256,5 +294,8 @@
   "31224": "2026-12-15",
   "109285": "2026-12-16",
   "30145": "2026-12-16",
-  "76716": "2026-12-16"
+  "76716": "2026-12-16",
+  "80145": "2026-12-17",
+  "106867": "2026-12-17",
+  "66267": "2026-12-17"
 }
