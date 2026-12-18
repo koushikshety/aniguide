@@ -275,6 +275,44 @@
         "youtube": true,
         "youtube_id": "0cdpqdRLYC0"
       }
+    ],
+    "2026-12-18": [
+      {
+        "id": 113260,
+        "date": "2026-12-18",
+        "title": "Heaven Official's Blessing",
+        "genres": "Adventure, Drama, Fantasy",
+        "score": 83,
+        "synopsis": "Xie Lian, the crown prince of Xian Le Kingdom, successfully ascends to Heaven during his third trial in spite of successive demotions.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_113260_20261218.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_113260_20261218.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 107912,
+        "date": "2026-12-18",
+        "title": "Scissor Seven",
+        "genres": "Action, Comedy, Drama",
+        "score": 78,
+        "synopsis": "Seeking to recover his memory, a scissor-wielding, hairdressing, bungling quasi-assassin stumbles into a struggle for power among feuding...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_107912_20261218.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_107912_20261218.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -297,5 +335,8 @@
   "76716": "2026-12-16",
   "80145": "2026-12-17",
   "106867": "2026-12-17",
-  "66267": "2026-12-17"
+  "66267": "2026-12-17",
+  "43702": "2026-12-18",
+  "94490": "2026-12-18",
+  "30044": "2026-12-18"
 }
