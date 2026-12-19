@@ -313,6 +313,44 @@
         "youtube": true,
         "youtube_id": "qDrtAB8eh-c"
       }
+    ],
+    "2026-12-19": [
+      {
+        "id": 120220,
+        "date": "2026-12-19",
+        "title": "Dawang Raoming",
+        "genres": "Action, Fantasy",
+        "score": 73,
+        "synopsis": "This is the story of an orphan, Lü Shu. He is not any regular orphan, but a metahuman experiencing the changes in himself, his country and the world...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_120220_20261219.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_120220_20261219.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 99200,
+        "date": "2026-12-19",
+        "title": "Full-Time Magister",
+        "genres": "Action, Fantasy",
+        "score": 68,
+        "synopsis": "He woke up in a familiar world that has vastly changed. His school has become a school that teaches magic, encouraging everyone to become a mighty...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_99200_20261219.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_99200_20261219.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -338,5 +376,8 @@
   "66267": "2026-12-17",
   "43702": "2026-12-18",
   "94490": "2026-12-18",
-  "30044": "2026-12-18"
+  "30044": "2026-12-18",
+  "41734": "2026-12-19",
+  "85533": "2026-12-19",
+  "41514": "2026-12-19"
 }
