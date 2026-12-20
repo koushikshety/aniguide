@@ -351,6 +351,44 @@
         "youtube": true,
         "youtube_id": "Q06Gp5OVz2Q"
       }
+    ],
+    "2026-12-20": [
+      {
+        "id": 113290,
+        "date": "2026-12-20",
+        "title": "Scissor Seven Season 2",
+        "genres": "Action, Comedy, Drama",
+        "score": 81,
+        "synopsis": "Second season of Cike Wu Liuqi.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_113290_20261220.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_113290_20261220.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 102997,
+        "date": "2026-12-20",
+        "title": "The King's Avatar S2",
+        "genres": "Action, Drama",
+        "score": 77,
+        "synopsis": "The \"Unspecialized\" character Lord Grim is infamous in the 10th server of the popular online game Glory.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_102997_20261220.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_102997_20261220.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -379,5 +417,8 @@
   "30044": "2026-12-18",
   "41734": "2026-12-19",
   "85533": "2026-12-19",
-  "41514": "2026-12-19"
+  "41514": "2026-12-19",
+  "30030": "2026-12-20",
+  "104660": "2026-12-20",
+  "138072": "2026-12-20"
 }
