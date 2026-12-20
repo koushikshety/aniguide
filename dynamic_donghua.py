@@ -19,10 +19,12 @@ from generate_rss import (
     REELS_DIR,
     SHORTS_DAILY_QUOTA,
     SHORTS_HISTORY_KEY,
+    build_blocked_lock,
     build_graphic,
     build_reel_slide2,
     clean_hook_sentence,
     create_reel_video,
+    extract_canonical_titles,
     is_recently_posted,
     load_history,
     sanitize_text,
@@ -43,6 +45,7 @@ query ($page: Int, $perPage: Int) {
       id
       countryOfOrigin
       title { english romaji }
+      synonyms
       genres
       averageScore
       description(asHtml: false)
@@ -151,25 +154,37 @@ def update_daily_donghua(post_to_telegram_fn=None):
         print(f"[Donghua] {today_iso} IST CN quota already met ({max(len(existing_cn_shorts), len(existing_list))}/{cn_quota}). Skipping extra CN Short.")
         return existing_list[:cn_quota]
 
-    page = ((day_num * 2) % 25) + 1  # Rotates through top 50+ famous Donghua daily
-    payload = json.dumps({"query": DONGHUA_QUERY, "variables": {"page": page, "perPage": 10}}).encode("utf-8")
-    req = urllib.request.Request(
-        ANILIST_API,
-        data=payload,
-        headers={"Content-Type": "application/json", "User-Agent": "KomaVeltBot/1.0"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            raw_items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
-    except Exception as e:
-        print("Dynamic Donghua fetch error:", e)
-        return []
-
-    cn_items = [m for m in raw_items if m.get("countryOfOrigin") == "CN"]
-    fresh_cn = [m for m in cn_items if not is_recently_posted(m.get("id"), history)]
-    items = (fresh_cn or cn_items)[:cn_quota]
+    lock = build_blocked_lock(history)
+    start_page = ((day_num * 2) % 25) + 1  # Rotates through top 50+ famous Donghua daily
+    items = []
+    seen_cn = set()
+    for offset in range(10):
+        if len(items) >= cn_quota:
+            break
+        page = start_page + offset
+        payload = json.dumps({"query": DONGHUA_QUERY, "variables": {"page": page, "perPage": 10}}).encode("utf-8")
+        req = urllib.request.Request(
+            ANILIST_API,
+            data=payload,
+            headers={"Content-Type": "application/json", "User-Agent": "KomaVeltBot/1.0"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw_items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
+        except Exception as e:
+            print(f"Dynamic Donghua fetch error (page {page}):", e)
+            continue
+        for m in raw_items:
+            if m.get("countryOfOrigin") != "CN":
+                continue
+            mid = m.get("id")
+            if mid and mid not in seen_cn and not is_recently_posted(mid, history, media=m, lock=lock):
+                seen_cn.add(mid)
+                items.append(m)
+                if len(items) >= cn_quota:
+                    break
     if not items:
-        print("Dynamic Donghua fetch returned 0 CN items.")
+        print("Dynamic Donghua fetch returned 0 fresh CN items outside 30-day lock.")
         return []
 
     # Load existing campaigns.json and keep static non-dynamic entries
@@ -237,6 +252,8 @@ def update_daily_donghua(post_to_telegram_fn=None):
 
         today_entries.append({
             "id": m["id"],
+            "anilist_id": m["id"],
+            "canonical_titles": extract_canonical_titles(m, extra=title),
             "date": today_iso,
             "date_ist": today_iso,
             "category": "cn_donghua",

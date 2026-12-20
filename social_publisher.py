@@ -49,13 +49,13 @@ def save_posted_history(history, history_file=HISTORY_FILE):
 
 
 def build_youtube_title(title, category="cn_donghua"):
-    """Build a YouTube Shorts title <= 100 chars that always includes #Shorts."""
+    """Build a front-loaded SEO YouTube Shorts title <= 60 chars that always includes #Shorts."""
     clean = re.sub(r"\s+", " ", (title or ("Top Anime" if category == "jp_anime" else "Top Donghua"))).strip()
     suffix = " — Anime Watch Guide #Shorts" if category == "jp_anime" else " — Donghua Watch Guide #Shorts"
-    if len(clean) + len(suffix) <= 100:
+    if len(clean) + len(suffix) <= 60:
         return clean + suffix
     short_suffix = " #Shorts"
-    max_len = 100 - len(short_suffix)
+    max_len = 60 - len(short_suffix)
     if len(clean) > max_len:
         clean = clean[: max_len - 3].rstrip() + "..."
     return clean + short_suffix
@@ -337,7 +337,7 @@ def verify_reel_visuals(video_path, title=""):
     except Exception:
         pass
 
-    timestamps = [min(2.0, dur * 0.2), round(dur * 0.55, 2)]
+    timestamps = [0.2, round(dur * 0.5, 2), max(0.3, round(dur - 0.4, 2))]
     with tempfile.TemporaryDirectory(prefix="aniguide_qa_") as tmpdir:
         frame_bytes = []
         for idx, ts in enumerate(timestamps, start=1):
@@ -367,11 +367,12 @@ def verify_reel_visuals(video_path, title=""):
             return True
 
         prompt = (
-            f"Inspect these 2 frames from an anime/donghua vertical Short for '{title}'. "
-            "Verify ALL THREE rules:\n"
-            "1. No corrupted, blank, or garbled images.\n"
-            "2. No goofy or off-topic 3D cartoon stock characters.\n"
-            "3. No overlapping unreadable text.\n"
+            f"Inspect Frame 1, mid frame, and end frame from an anime/donghua vertical Short for '{title}'. "
+            "Verify ALL FOUR rules:\n"
+            "1. Zero rival platform icons (NO Instagram camera icon, NO TikTok icon).\n"
+            "2. Zero goofy/cartoon/dancing stock characters.\n"
+            "3. Zero solid black or corrupted/blank frames.\n"
+            "4. Zero overlap between 1-word captions, top header/series badge, top-right K logo, and drifting @KomaVeltMangaHub watermark.\n"
             'Return ONLY valid JSON: {"pass": true/false, "reason": "short summary"}'
         )
         contents = [prompt] + [
@@ -443,6 +444,35 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
 
     total = len(entries)
     print(f"[Social] {today_ist} IST: {total} queued Short(s). Already published: {published_counts}")
+
+    # Shared 30-day YouTube upload check (catches Autovideo uploads without cross-repo PAT)
+    yt_lock_titles = []
+    try:
+        from generate_rss import fetch_youtube_recent_uploads, normalize_title
+        yt_lock_titles = [normalize_title(t) for t in fetch_youtube_recent_uploads(days=30, max_items=150)]
+        yt_lock_titles = [t for t in yt_lock_titles if t]
+    except Exception as err:
+        print(f"[DupLock] social_publisher YouTube lock skipped (fail-open): {err}")
+
+    def _matches_yt_lock(entry_obj):
+        if not yt_lock_titles:
+            return False
+        try:
+            from generate_rss import normalize_title
+        except Exception:
+            return False
+        aliases = [normalize_title(entry_obj.get("title"))]
+        for ct in entry_obj.get("canonical_titles") or []:
+            aliases.append(normalize_title(ct))
+        for alias in [a for a in aliases if a]:
+            if alias in yt_lock_titles:
+                return True
+            if len(alias) >= 5:
+                pat = re.compile(rf"\b{re.escape(alias)}\b")
+                if any(pat.search(yt_t) for yt_t in yt_lock_titles):
+                    return True
+        return False
+
     for idx, entry in enumerate(entries, start=1):
         if not isinstance(entry, dict):
             continue
@@ -457,6 +487,9 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         already_started = bool(entry.get("youtube") or entry.get("instagram"))
         if not already_started and published_counts[cat] >= SHORTS_DAILY_QUOTA[cat]:
             print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: {today_ist} IST quota ({SHORTS_DAILY_QUOTA[cat]}) reached.")
+            continue
+        if not already_started and _matches_yt_lock(entry):
+            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: matched 30-day YouTube upload lock.")
             continue
 
         print(f"[Social] ({idx}/{total}) Processing [{cat}] '{title}' (id={entry.get('id')}, reel={reel_file})")

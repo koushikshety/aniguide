@@ -115,6 +115,25 @@ def _strip_inline_directions(text: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+def _normalize_banner_words(text: str, max_words: int = 4, fallback: str = "THE HIDDEN TRUTH") -> str:
+    clean = re.sub(r"[^A-Za-z0-9' ]+", " ", (text or "")).strip().upper()
+    words = [w for w in clean.split() if w][:max_words]
+    if len(words) < 2:
+        return fallback
+    return " ".join(words)
+
+
+def _default_series_badge(genres: str, media_label: str) -> str:
+    g = (genres or "").lower()
+    if media_label == "DONGHUA":
+        if any(k in g for k in ("dark", "horror", "thriller", "mystery")):
+            return "DARK CULTIVATION"
+        return "TOP DONGHUA"
+    if any(k in g for k in ("horror", "thriller", "psychological", "mystery")):
+        return "DARK ANIME GEM"
+    return "HIDDEN ANIME GEM"
+
+
 def _fallback_script(
     title: str,
     genres: str,
@@ -122,7 +141,7 @@ def _fallback_script(
     synopsis: str,
     media_label: str,
 ) -> dict[str, Any]:
-    """Deterministic SKILL.md-compliant 4-beat fallback script when Gemini text API is unavailable."""
+    """Deterministic SKILL.md-compliant 5-beat fallback script (with hooking CTA) when Gemini text API is unavailable."""
     kind = media_label.lower()
     clean_syn = re.sub(r"\s+", " ", (synopsis or "").strip())
     if len(clean_syn) > 130:
@@ -152,6 +171,11 @@ def _fallback_script(
             "speech_metadata": {"style": "crisp, confident, inviting"},
             "display_text": f"Save this now and grab the exact {title} watch order in the link.",
         },
+        {
+            "id": "cta",
+            "speech_metadata": {"style": "engaging curious storyteller, warm inviting punch, crisp ending"},
+            "display_text": f"Would you survive {title} on Day 1 or quit immediately? Drop your pick — watch order's in description.",
+        },
     ]
     beats = []
     for b in raw_beats:
@@ -162,7 +186,14 @@ def _fallback_script(
             "display_text": dt,
             "spoken_text": _apply_pronunciation_map(dt),
         })
-    return {"title": title, "phonetic_map": {}, "beats": beats}
+    return {
+        "title": title,
+        "hook_banner": "STOP SCROLLING NOW",
+        "series_badge": _default_series_badge(genres, media_label),
+        "series_header": title,
+        "phonetic_map": {},
+        "beats": beats,
+    }
 
 
 def generate_short_script(
@@ -172,35 +203,42 @@ def generate_short_script(
     synopsis: str,
     media_label: str = "DONGHUA",
 ) -> dict[str, Any]:
-    """Generate a 20-35s (~75-115 words) 4-beat SKILL.md script with dual-layer display & spoken text."""
+    """Generate a 22-35s (~80-118 words) 5-beat SKILL.md script with banners, series badge, and hooking CTA."""
     keys = get_gemini_keys()
     if not keys:
         return _fallback_script(title, genres, score, synopsis, media_label)
 
     kind = "donghua (Chinese anime)" if media_label == "DONGHUA" else "manga and anime"
-    prompt = f"""Write a 4-beat vertical short narration script for "{title}" ({kind}).
+    default_badge = _default_series_badge(genres, media_label)
+    prompt = f"""Write a 5-beat vertical short narration script for "{title}" ({kind}).
 Genres: {genres or 'Action, Fantasy'}
 AniList Score: {score or 'N/A'}%
 Synopsis: {synopsis or 'N/A'}
 
 STRICT RULES (master-animated-shorts SKILL.md):
-1. Total length: 75 to 110 words (22 to 32 seconds at 215 WPM).
+1. Total length: 80 to 118 words (22 to 34 seconds at 215 WPM).
 2. Beat 1 ("hook"): UNDER 18 words. Concrete plot tension or strange premise from the story. ZERO "Did you know", ZERO "Hey guys", ZERO generic filler.
 3. Beat 2 ("stakes"): Re-ground the viewer ("You see," or "Imagine") with what makes the conflict or world brutal/unique.
 4. Beat 3 ("turn"): Escalate the hidden twist, power system, or emotional stakes without spoiling the ending.
 5. Beat 4 ("closer"): One crisp, punchy line telling viewers to save this and check the watch order link.
-6. NEVER put bracketed stage directions like [excitedly] inside display_text or spoken_text. Put delivery tone ONLY in speech_metadata.style.
-7. "display_text" MUST ALWAYS be the FULL verbatim spoken sentence with standard anime/manga spelling and normal numbers (e.g. "In 2008, Takehiko Inoue revealed..."), NEVER a 2-4 word title or heading. If a separate short banner header is needed, put it in a separate optional "headline" field.
-8. Provide "phonetic_map": phonetic English respellings for "{title}" and any Chinese/Japanese/Korean protagonist names or terms (e.g. "Xian Ni": "Shyen Nee", "Donghua": "Dong-wah").
+6. Beat 5 ("cta"): ask ONE plot-specific debate or personal-choice question + short share/description pointer UNDER 16 words (e.g., "Would you survive Day 1 or quit immediately? Drop your pick — watch order's in description."). HARD BAN on generic "like and subscribe" begging.
+7. NEVER put bracketed stage directions like [excitedly] inside display_text or spoken_text. Put delivery tone ONLY in speech_metadata.style.
+8. "display_text" MUST ALWAYS be the FULL verbatim spoken sentence with standard anime/manga spelling and normal numbers (e.g. "In 2008, Takehiko Inoue revealed..."), NEVER a 2-4 word title or heading. Put short banner headers in "hook_banner".
+9. Provide "hook_banner" (2-4 punchy UPPERCASE curiosity words for 0-4.5s, e.g. "BETTER THAN YOUR JOB" or "THE FORBIDDEN DAO"), "series_badge" (2-3 word UPPERCASE episodic tag like "DARK CULTIVATION", "HIDDEN ANIME GEM", or "TOP DONGHUA"), and "series_header" ("{title}").
+10. Provide "phonetic_map": phonetic English respellings for "{title}" and any Chinese/Japanese/Korean protagonist names or terms (e.g. "Xian Ni": "Shyen Nee", "Donghua": "Dong-wah").
 
 Return ONLY valid JSON:
 {{
+  "hook_banner": "THE FORBIDDEN DAO",
+  "series_badge": "{default_badge}",
+  "series_header": "{title}",
   "phonetic_map": {{"Term": "Pho-net-ic"}},
   "beats": [
     {{"id": "hook", "style": "confident storyteller voice, fast and punchy", "display_text": "Full spoken hook sentence..."}},
     {{"id": "stakes", "style": "warm, conversational, intrigued", "display_text": "Full spoken stakes sentence..."}},
     {{"id": "turn", "style": "low, serious voice, building tension", "display_text": "Full spoken turn sentence..."}},
-    {{"id": "closer", "style": "crisp, confident, inviting", "display_text": "Full spoken closer sentence..."}}
+    {{"id": "closer", "style": "crisp, confident, inviting", "display_text": "Full spoken closer sentence..."}},
+    {{"id": "cta", "style": "engaging curious storyteller, warm inviting punch, crisp ending", "display_text": "Full spoken plot-specific debate/choice CTA..."}}
   ]
 }}"""
 
@@ -221,7 +259,7 @@ Return ONLY valid JSON:
                 continue
             phonetic_map = data.get("phonetic_map") or {}
             beats = []
-            for idx, b in enumerate(raw_beats[:4]):
+            for idx, b in enumerate(raw_beats[:5]):
                 dt = _strip_inline_directions(str(b.get("display_text", "")).strip())
                 if not dt:
                     continue
@@ -238,7 +276,18 @@ Return ONLY valid JSON:
                     "spoken_text": sp,
                 })
             if len(beats) >= 3:
-                return {"title": title, "phonetic_map": phonetic_map, "beats": beats}
+                return {
+                    "title": title,
+                    "hook_banner": _normalize_banner_words(
+                        str(data.get("hook_banner") or ""), max_words=4, fallback="THE HIDDEN TRUTH"
+                    ),
+                    "series_badge": _normalize_banner_words(
+                        str(data.get("series_badge") or ""), max_words=3, fallback=default_badge
+                    ),
+                    "series_header": str(data.get("series_header") or title).strip(),
+                    "phonetic_map": phonetic_map,
+                    "beats": beats,
+                }
         except Exception as err:
             print(f"[VoiceEngine] Script generation error ({SCRIPT_MODEL}): {err}")
             if not _is_transient_error(err):

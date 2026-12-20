@@ -38,6 +38,7 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
     media(type: MANGA, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
       id
       title { english romaji }
+      synonyms
       description(asHtml: false)
       coverImage { extraLarge large }
       genres
@@ -145,15 +146,183 @@ def count_daily_shorts_by_category(history, date_ist):
                 counts["cn_donghua"] += 1
     return counts
 
-def is_recently_posted(manga_id, history):
-    last_date_str = history.get(str(manga_id))
-    if not isinstance(last_date_str, str):
-        return False
+_SEASON_SUFFIX_RE = re.compile(
+    r"\b(?:season\s*\d+|part\s*\d+|cour\s*\d+|s\d+|\d+(?:st|nd|rd|th)\s*(?:season|cour|part)|"
+    r"final\s*season|the\s*movie|ova|ona)\b|\(\d{4}\)",
+    re.IGNORECASE,
+)
+
+
+def normalize_title(title):
+    s = (title or "").lower().strip()
+    if not s:
+        return ""
+    s = _SEASON_SUFFIX_RE.sub(" ", s)
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def extract_canonical_titles(media, extra=""):
+    if not media and not extra:
+        return []
+    t = (media or {}).get("title") or {}
+    raw_list = []
+    for candidate in (t.get("english"), t.get("romaji"), extra):
+        if isinstance(candidate, str) and candidate.strip():
+            raw_list.append(candidate.strip())
+    for syn in (media or {}).get("synonyms") or []:
+        if isinstance(syn, str) and syn.strip():
+            raw_list.append(syn.strip())
+    out = []
+    seen = set()
+    for r in raw_list:
+        norm = normalize_title(r)
+        if norm and norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
+def fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
+    """Read last N days of uploaded titles from connected YouTube channel (fail-open if unavailable)."""
+    cid = os.getenv("YT_CLIENT_ID", "").strip()
+    csec = os.getenv("YT_CLIENT_SECRET", "").strip()
+    rtok = os.getenv("YT_REFRESH_TOKEN", "").strip()
+    if not (cid and csec and rtok):
+        return []
     try:
-        last_date = datetime.strptime(last_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-        return (datetime.now(timezone.utc) - last_date).days < NO_REPEAT_DAYS
-    except Exception:
-        return False
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+
+        creds = Credentials(
+            None,
+            refresh_token=rtok,
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=cid,
+            client_secret=csec,
+        )
+        yt = build("youtube", "v3", credentials=creds)
+        ch_resp = yt.channels().list(part="contentDetails", mine=True).execute()
+        items = ch_resp.get("items") or []
+        if not items:
+            return []
+        uploads_id = ((items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
+        if not uploads_id:
+            return []
+        cutoff_dt = datetime.now(timezone.utc) - timedelta(days=days)
+        titles = []
+        page_token = None
+        while len(titles) < max_items:
+            pl_resp = yt.playlistItems().list(
+                part="snippet",
+                playlistId=uploads_id,
+                maxResults=min(50, max_items - len(titles)),
+                pageToken=page_token,
+            ).execute()
+            for pl_item in pl_resp.get("items") or []:
+                snip = pl_item.get("snippet") or {}
+                pub_str = snip.get("publishedAt") or ""
+                if pub_str:
+                    try:
+                        pub_dt = datetime.fromisoformat(pub_str.replace("Z", "+00:00"))
+                        if pub_dt < cutoff_dt:
+                            return titles
+                    except Exception:
+                        pass
+                raw_t = str(snip.get("title") or "").strip()
+                raw_t = re.sub(r"\s*[—–-]\s*(?:Anime|Donghua)\s+Watch\s+Guide.*$", "", raw_t, flags=re.IGNORECASE)
+                raw_t = re.sub(r"#Shorts\b", "", raw_t, flags=re.IGNORECASE).strip()
+                if raw_t:
+                    titles.append(raw_t)
+            page_token = pl_resp.get("nextPageToken")
+            if not page_token:
+                break
+        return titles
+    except Exception as err:
+        print(f"[DupLock] YouTube recent uploads check skipped (fail-open): {str(err)[:160]}")
+        return []
+
+
+def build_blocked_lock(history):
+    """Combine local posted_history.json (30-day + permanent IDs) and YouTube 30-day uploads."""
+    cutoff_date = (get_ist_now().date() - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
+    blocked_ids = set()
+    blocked_titles = set()
+    yt_titles = set()
+
+    for k, v in (history or {}).items():
+        if str(k).isdigit() and isinstance(v, str):
+            try:
+                last_date = datetime.strptime(v, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                if (datetime.now(timezone.utc) - last_date).days < NO_REPEAT_DAYS:
+                    blocked_ids.add(int(k))
+            except Exception:
+                blocked_ids.add(int(k))
+
+    for map_key in (SHORTS_HISTORY_KEY, "_donghua_posts"):
+        pmap = (history or {}).get(map_key) or {}
+        if not isinstance(pmap, dict):
+            continue
+        for d_str, entries in pmap.items():
+            if not isinstance(d_str, str) or d_str < cutoff_date:
+                continue
+            elist = [entries] if isinstance(entries, dict) else (entries if isinstance(entries, list) else [])
+            for e in elist:
+                if not isinstance(e, dict):
+                    continue
+                for id_key in ("anilist_id", "id"):
+                    if e.get(id_key) is not None:
+                        try:
+                            blocked_ids.add(int(e[id_key]))
+                        except Exception:
+                            pass
+                norm_t = normalize_title(e.get("title"))
+                if norm_t:
+                    blocked_titles.add(norm_t)
+                for ct in e.get("canonical_titles") or []:
+                    norm_ct = normalize_title(ct)
+                    if norm_ct:
+                        blocked_titles.add(norm_ct)
+
+    for yt_raw in fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
+        norm_yt = normalize_title(yt_raw)
+        if norm_yt:
+            yt_titles.add(norm_yt)
+            blocked_titles.add(norm_yt)
+
+    print(
+        f"[DupLock] Active 30d lock: {len(blocked_ids)} AniList IDs, "
+        f"{len(blocked_titles)} normalized titles ({len(yt_titles)} from YouTube)."
+    )
+    return {"ids": blocked_ids, "titles": blocked_titles, "yt_titles": yt_titles}
+
+
+def is_recently_posted(manga_id, history, media=None, lock=None):
+    if manga_id is not None:
+        try:
+            mid = int(manga_id)
+            if lock and mid in lock["ids"]:
+                return True
+        except Exception:
+            pass
+    last_date_str = (history or {}).get(str(manga_id))
+    if isinstance(last_date_str, str):
+        try:
+            last_date = datetime.strptime(last_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            if (datetime.now(timezone.utc) - last_date).days < NO_REPEAT_DAYS:
+                return True
+        except Exception:
+            pass
+    if lock and media is not None:
+        for alias in extract_canonical_titles(media):
+            if alias in lock["titles"] or alias in lock["yt_titles"]:
+                return True
+            if len(alias) >= 5:
+                pat = re.compile(rf"\b{re.escape(alias)}\b")
+                for yt_t in lock["yt_titles"]:
+                    if pat.search(yt_t):
+                        return True
+    return False
 
 def load_font(size, bold=True):
     path = (
@@ -334,6 +503,65 @@ def build_reel_slide2(cover, title, short_desc, out_path, media_label="MANGA"):
 
     canvas.convert("RGB").save(out_path, "JPEG", quality=90)
 
+def synthesize_micro_sfx_wav(out_wav, total_dur, cut_times=None, chime_times=None):
+    """Synthesize subtle micro-SFX purely via ffmpeg (0.18s hook sub-bass/whoosh, cut whooshes, turn/cta chimes)."""
+    try:
+        inputs = ["-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        fc_parts = []
+        mix_labels = ["[0:a]"]
+        idx = 1
+
+        # 0.18s soft sub-bass + whoosh at t=0.0s hook entry
+        inputs.extend(["-f", "lavfi", "-t", "0.18", "-i", "sine=f=68:r=48000"])
+        inputs.extend(["-f", "lavfi", "-t", "0.18", "-i", "anoisesrc=c=pink:r=48000:a=0.35"])
+        fc_parts.append(
+            f"[{idx}:a]aformat=channel_layouts=stereo,afade=t=in:d=0.02,afade=t=out:st=0.05:d=0.13,volume=0.45[sub0];"
+            f"[{idx + 1}:a]aformat=channel_layouts=stereo,lowpass=f=900,afade=t=in:d=0.02,afade=t=out:st=0.04:d=0.14,volume=0.28[wh0]"
+        )
+        mix_labels.extend(["[sub0]", "[wh0]"])
+        idx += 2
+
+        for c_idx, ct in enumerate((cut_times or [])[:10]):
+            if 0.2 < ct < total_dur - 0.25:
+                ms = int(round(ct * 1000))
+                inputs.extend(["-f", "lavfi", "-t", "0.16", "-i", "anoisesrc=c=pink:r=48000:a=0.25"])
+                fc_parts.append(
+                    f"[{idx}:a]aformat=channel_layouts=stereo,bandpass=f=1100:w=800,"
+                    f"afade=t=in:d=0.03,afade=t=out:st=0.05:d=0.11,volume=0.22,adelay={ms}|{ms}[cwh{c_idx}]"
+                )
+                mix_labels.append(f"[cwh{c_idx}]")
+                idx += 1
+
+        for m_idx, mt in enumerate((chime_times or [])[:4]):
+            if 0.2 < mt < total_dur - 0.2:
+                ms = int(round(max(0.0, mt - 0.08) * 1000))
+                inputs.extend(["-f", "lavfi", "-t", "0.18", "-i", "sine=f=880:r=48000"])
+                fc_parts.append(
+                    f"[{idx}:a]aformat=channel_layouts=stereo,afade=t=in:d=0.01,afade=t=out:st=0.03:d=0.15,"
+                    f"volume=0.16,adelay={ms}|{ms}[chm{m_idx}]"
+                )
+                mix_labels.append(f"[chm{m_idx}]")
+                idx += 1
+
+        fc_parts.append(
+            f"{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0,volume=0.25[sfx]"
+        )
+        res = subprocess.run(
+            [
+                "ffmpeg", "-y", *inputs,
+                "-filter_complex", ";".join(fc_parts),
+                "-map", "[sfx]", "-t", f"{total_dur:.3f}",
+                "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", out_wav,
+            ],
+            capture_output=True, text=True,
+        )
+        if res.returncode == 0 and os.path.exists(out_wav):
+            return out_wav
+    except Exception as err:
+        print(f"[MicroSFX] Skipped (fail-open): {err}")
+    return None
+
+
 def create_reel_video(
     slide1_path,
     slide2_path,
@@ -345,17 +573,22 @@ def create_reel_video(
     media_label="MANGA",
     history=None,
 ):
-    """Render a 1080x1920 30fps reel with continuous Ken Burns motion, Gemini 3.8 voiceover,
-    one-word SKILL.md captions, mood-matched Music/, and -14 LUFS audio mastering.
+    """Render a 1080x1920 30fps reel with 2.6s card swaps, KomaVelt branding, Gemini 3.8 voiceover,
+    one-word SKILL.md captions, mood-matched Music/, ffmpeg micro-SFX, and -14 LUFS mastering.
     """
     from short_voice_engine import synthesize_short_voiceover
 
     fps = 30
-    fade_dur = 0.5
+    fade_dur = 0.25
     base_dir = os.path.dirname(os.path.abspath(mp4_path)) or "."
     stem = os.path.splitext(os.path.basename(mp4_path))[0]
     voice_wav = os.path.join(base_dir, f"tmp_{stem}_voice.wav")
     ass_path = os.path.join(base_dir, f"tmp_{stem}_caps.ass")
+    sfx_wav = os.path.join(base_dir, f"tmp_{stem}_sfx.wav")
+    sb_txt = os.path.join(base_dir, f"tmp_{stem}_sb.txt")
+    sh_txt = os.path.join(base_dir, f"tmp_{stem}_sh.txt")
+    hb_txt = os.path.join(base_dir, f"tmp_{stem}_hb.txt")
+    wm_txt = os.path.join(base_dir, f"tmp_{stem}_wm.txt")
 
     try:
         voice_info = synthesize_short_voiceover(
@@ -368,67 +601,187 @@ def create_reel_video(
             out_ass_path=ass_path,
         )
 
+        # Trim final trailing silence to 0.20s so the ending loops seamlessly back into Frame 1
         if voice_info and os.path.exists(voice_wav):
-            total_dur = max(12.0, float(voice_info["duration_sec"]) + 0.6)
+            total_dur = max(12.0, float(voice_info["duration_sec"]) + 0.20)
         else:
             total_dur = 12.0
 
-        s1_dur = round(total_dur * 0.55 + fade_dur / 2.0, 2)
-        s2_dur = round(total_dur - s1_dur + fade_dur, 2)
+        # Card swaps every ~2.6s (within 2.2-3.2s rhythm) + 0.15s brightness punch on hook & turn
+        seg_dur = 2.6
+        cut_times = []
+        t_cur = seg_dur
+        while t_cur < total_dur - 1.0:
+            cut_times.append(round(t_cur, 2))
+            t_cur += seg_dur
+
+        turn_t = round(total_dur * 0.50, 2)
+        cta_t = round(max(turn_t + 2.0, total_dur * 0.80), 2)
+        chime_times = [turn_t, cta_t]
+        has_sfx = synthesize_micro_sfx_wav(sfx_wav, total_dur, cut_times=cut_times, chime_times=chime_times) is not None
+
+        s1_dur = round(total_dur + fade_dur, 2)
+        s2_dur = round(total_dur + fade_dur, 2)
         s1_frames = max(60, int(round(s1_dur * fps)))
         s2_frames = max(60, int(round(s2_dur * fps)))
-        xfade_offset = round(s1_dur - fade_dur, 2)
 
         bgm = pick_bgm(genres=genres, history=history)
+        logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "Komavelt.png")
+        has_logo = os.path.exists(logo_path)
+
         inputs = [
             "-loop", "1", "-t", f"{s1_dur}", "-i", slide1_path,
             "-loop", "1", "-t", f"{s2_dur}", "-i", slide2_path,
         ]
+        next_in = 2
+        logo_in = None
+        if has_logo:
+            inputs.extend(["-loop", "1", "-t", f"{total_dur}", "-i", logo_path])
+            logo_in = next_in
+            next_in += 1
 
-        # Continuous 30fps Ken Burns push-in (scene 1) + gentle zoom-out/drift (scene 2) + smooth xfade
+        # Continuous 30fps Ken Burns on both cards + alternating 2.6s card swaps + 0.15s hook/turn brightness punch
+        swap_cond = "+".join([f"between(t,{ct:.2f},{min(total_dur, ct + seg_dur):.2f})" for ct in cut_times[::2]]) or "0"
         v_chain = (
-            f"[0:v]scale=1080:1920,zoompan=z='min(zoom+0.0008,1.10)':d={s1_frames}:"
+            f"[0:v]scale=1080:1920,zoompan=z='min(zoom+0.0008,1.12)':d={s1_frames}:"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},setsar=1[v0];"
-            f"[1:v]scale=1080:1920,zoompan=z='if(lte(zoom,1.0),1.08,max(1.0,zoom-0.0006))':d={s2_frames}:"
+            f"[1:v]scale=1080:1920,zoompan=z='if(lte(zoom,1.0),1.10,max(1.0,zoom-0.0007))':d={s2_frames}:"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},setsar=1[v1];"
-            f"[v0][v1]xfade=transition=fade:duration={fade_dur}:offset={xfade_offset}"
+            f"[v0][v1]overlay=0:0:enable='{swap_cond}',"
+            f"eq=brightness=0.08:enable='between(t,0,0.15)+between(t,{turn_t:.2f},{turn_t + 0.15:.2f})'[vbase]"
         )
+
+        if logo_in is not None:
+            v_chain += (
+                f";[{logo_in}:v]scale=96:-1,format=rgba,colorchannelmixer=aa=0.75[klogo];"
+                "[vbase][klogo]overlay=W-w-44:145:shortest=1[vbrand]"
+            )
+            cur_v = "[vbrand]"
+        else:
+            cur_v = "[vbase]"
+
+        # Render 0-4.5s hook_banner at y=170, then switch cleanly to series_header + series_badge pill after 4.5s
+        script_meta = (voice_info or {}).get("script") or {}
+        series_badge = str(script_meta.get("series_badge") or "").strip()
+        series_header = str(script_meta.get("series_header") or title or "").strip()
+        hook_banner = str(script_meta.get("hook_banner") or "").strip()
+        bold_font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        font_opt = f"fontfile='{bold_font}':" if os.path.exists(bold_font) else ""
+
+        v_filters = []
+        if hook_banner:
+            with open(hb_txt, "w", encoding="utf-8") as f:
+                f.write(hook_banner)
+            esc_hb = hb_txt.replace("\\", "/").replace(":", "\\:")
+            v_filters.append(
+                f"drawtext={font_opt}textfile='{esc_hb}':expansion=none:"
+                "fontsize=44:fontcolor=0xFFD54F:borderw=6:bordercolor=0x000000:"
+                "x=(w-text_w)/2:y=170:enable='between(t,0,4.5)'"
+            )
+        if series_badge:
+            with open(sb_txt, "w", encoding="utf-8") as f:
+                f.write(series_badge)
+            esc_sb = sb_txt.replace("\\", "/").replace(":", "\\:")
+            v_filters.append(
+                f"drawtext={font_opt}textfile='{esc_sb}':expansion=none:"
+                "fontsize=24:fontcolor=0xFFFFFF:borderw=3:bordercolor=0x000000:"
+                "box=1:boxcolor=0x00E5FF@0.30:boxborderw=10:"
+                "x=(w-text_w)/2:y=102:enable='gte(t,4.5)'"
+            )
+        if series_header:
+            sh_clean = series_header if len(series_header) <= 34 else series_header[:31].rstrip() + "..."
+            with open(sh_txt, "w", encoding="utf-8") as f:
+                f.write(sh_clean)
+            esc_sh = sh_txt.replace("\\", "/").replace(":", "\\:")
+            v_filters.append(
+                f"drawtext={font_opt}textfile='{esc_sh}':expansion=none:"
+                "fontsize=30:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
+                "x=(w-text_w)/2:y=152:enable='gte(t,4.5)'"
+            )
+
+        # Smooth drifting @KomaVeltMangaHub plain text watermark (alpha=0.23, x 16%-66%, y 27%-48%)
+        with open(wm_txt, "w", encoding="utf-8") as f:
+            f.write("@KomaVeltMangaHub")
+        esc_wm = wm_txt.replace("\\", "/").replace(":", "\\:")
+        v_filters.append(
+            f"drawtext={font_opt}textfile='{esc_wm}':expansion=none:"
+            "fontsize=26:fontcolor=0xFFFFFF@0.23:borderw=1:bordercolor=0x000000@0.28:"
+            "x='0.16*w+0.50*(w-text_w)*(0.5+0.5*sin(t*0.47))':"
+            "y='0.27*h+0.21*h*(0.5+0.5*cos(t*0.37))'"
+        )
+
+        if v_filters:
+            v_chain += f";{cur_v}{','.join(v_filters)}"
+        else:
+            v_chain += f";{cur_v}null"
+
         if voice_info and os.path.exists(ass_path):
             esc_ass = ass_path.replace("\\", "/").replace(":", "\\:")
             v_chain += f",ass='{esc_ass}'"
         v_chain += ",format=yuv420p[v]"
 
         fade_out_st = max(0.5, round(total_dur - 1.2, 2))
+        dip_expr = (
+            f",volume=enable='between(t,{max(0.0, turn_t - 0.15):.2f},{min(total_dur, turn_t + 1.5):.2f})':volume=0.63"
+            f",volume=enable='between(t,{max(0.0, cta_t - 0.15):.2f},{total_dur:.2f})':volume=0.63"
+        )
         if voice_info and os.path.exists(voice_wav) and bgm:
             start_sec = random.randint(5, 18)
+            v_in = next_in
+            b_in = next_in + 1
             inputs.extend(["-i", voice_wav, "-stream_loop", "-1", "-i", bgm])
-            # Voice at -14 LUFS, BGM ducked 16 LU underneath (-30 LUFS), final master -14 LUFS / <-1.0 dBTP
-            a_chain = (
-                f"[2:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.6,atrim=duration={total_dur}[vnorm];"
-                f"[3:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
-                f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2,"
-                f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
-                f"[vnorm]aformat=channel_layouts=stereo[vst];"
-                f"[vst][bgmnorm]amix=inputs=2:duration=first:normalize=0,"
-                f"loudnorm=I=-14:TP=-1.0:LRA=3[a]"
-            )
+            next_in += 2
+            if has_sfx:
+                s_in = next_in
+                inputs.extend(["-i", sfx_wav])
+                a_chain = (
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
+                    f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
+                    f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
+                    f"[{s_in}:a]aformat=channel_layouts=stereo,volume=0.13[sfxnorm];"
+                    f"[vnorm][bgmnorm][sfxnorm]amix=inputs=3:duration=first:normalize=0,"
+                    f"loudnorm=I=-14:TP=-1.0:LRA=3[a]"
+                )
+            else:
+                a_chain = (
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
+                    f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
+                    f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
+                    f"[vnorm][bgmnorm]amix=inputs=2:duration=first:normalize=0,"
+                    f"loudnorm=I=-14:TP=-1.0:LRA=3[a]"
+                )
         elif voice_info and os.path.exists(voice_wav):
+            v_in = next_in
             inputs.extend(["-i", voice_wav])
-            a_chain = (
-                f"[2:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.6,atrim=duration={total_dur},"
-                f"aformat=channel_layouts=stereo[a]"
-            )
+            next_in += 1
+            if has_sfx:
+                s_in = next_in
+                inputs.extend(["-i", sfx_wav])
+                a_chain = (
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{s_in}:a]aformat=channel_layouts=stereo,volume=0.13[sfxnorm];"
+                    f"[vnorm][sfxnorm]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.0:LRA=3[a]"
+                )
+            else:
+                a_chain = (
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},"
+                    f"aformat=channel_layouts=stereo[a]"
+                )
         elif bgm:
             start_sec = random.randint(5, 18)
+            b_in = next_in
             inputs.extend(["-stream_loop", "-1", "-i", bgm])
             a_chain = (
-                f"[2:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
+                f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
                 f"afade=t=in:st=0:d=0.4,afade=t=out:st={fade_out_st}:d=1.2,"
                 f"loudnorm=I=-14:TP=-1.0:LRA=3,aformat=channel_layouts=stereo[a]"
             )
         else:
+            n_in = next_in
             inputs.extend(["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"])
-            a_chain = f"[2:a]atrim=duration={total_dur},asetpts=PTS-STARTPTS[a]"
+            a_chain = f"[{n_in}:a]atrim=duration={total_dur},asetpts=PTS-STARTPTS[a]"
 
         cmd = [
             "ffmpeg", "-y",
@@ -445,7 +798,7 @@ def create_reel_video(
         if res.returncode != 0:
             raise RuntimeError(res.stderr[-500:])
     finally:
-        for tmp_p in (voice_wav, ass_path):
+        for tmp_p in (voice_wav, ass_path, sfx_wav, sb_txt, sh_txt, hb_txt, wm_txt):
             if os.path.exists(tmp_p):
                 os.remove(tmp_p)
 
@@ -502,8 +855,10 @@ def fetch_page(page, per_page, sort_by):
         data = json.loads(resp.read().decode("utf-8"))
     return data["data"]["Page"]["media"]
 
-def fetch_manga(history):
+def fetch_manga(history, lock=None):
     """Fetch 3 manga (mix of classic/popular and new/trending) not posted in the last 30 days."""
+    if lock is None and history:
+        lock = build_blocked_lock(history)
     day_of_year = datetime.now(timezone.utc).timetuple().tm_yday
     seen = set()
     combined = []
@@ -526,7 +881,7 @@ def fetch_manga(history):
             random.shuffle(items)
             for item in items:
                 mid = item["id"]
-                if mid not in seen and not is_recently_posted(mid, history):
+                if mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
                     seen.add(mid)
                     combined.append(item)
                     if len(combined) >= 3:
@@ -737,6 +1092,7 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
       id
       countryOfOrigin
       title { english romaji }
+      synonyms
       description(asHtml: false)
       coverImage { extraLarge large }
       genres
@@ -747,9 +1103,11 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
 """
 
 
-def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None):
+def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
     if count <= 0:
         return []
+    if lock is None:
+        lock = build_blocked_lock(history)
     exclude_ids = set(exclude_ids or set())
     day_of_year = get_ist_now().timetuple().tm_yday
     sources = [
@@ -760,7 +1118,7 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None):
     chosen = []
     seen = set(exclude_ids)
     for sort_by, start_page in sources:
-        for offset in range(4):
+        for offset in range(6):
             if len(chosen) >= count:
                 break
             payload = json.dumps({
@@ -783,7 +1141,7 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None):
                 if item.get("countryOfOrigin") != "JP":
                     continue
                 mid = item.get("id")
-                if mid and mid not in seen and not is_recently_posted(mid, history):
+                if mid and mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
                     seen.add(mid)
                     chosen.append(item)
                     if len(chosen) >= count:
@@ -817,7 +1175,8 @@ def prepare_daily_jp_anime_shorts(history):
 
     os.makedirs(REELS_DIR, exist_ok=True)
     exclude_ids = {e.get("id") for e in existing_jp if e.get("id")}
-    items = fetch_jp_anime_for_shorts(history, count=remaining, exclude_ids=exclude_ids)
+    lock = build_blocked_lock(history)
+    items = fetch_jp_anime_for_shorts(history, count=remaining, exclude_ids=exclude_ids, lock=lock)
     if not items:
         print(f"[JP-Shorts] No fresh JP anime found for {today_ist} IST.")
         return existing_jp
@@ -871,6 +1230,8 @@ def prepare_daily_jp_anime_shorts(history):
         history[str(m["id"])] = today_ist
         today_list.append({
             "id": m["id"],
+            "anilist_id": m["id"],
+            "canonical_titles": extract_canonical_titles(m, extra=title),
             "date": today_ist,
             "date_ist": today_ist,
             "category": "jp_anime",
