@@ -63,8 +63,8 @@ def _cleanup_old_donghua_reels(keep_paths):
                 print(f"[Donghua] Failed removing old reel {old_path}: {err}")
 
 
-def _generate_donghua_reel(item, reel_path):
-    """Build the 2-slide 1080x1920 MP4 reel for a daily Donghua item."""
+def _generate_donghua_reel(item, reel_path, history=None):
+    """Build the 1080x1920 30fps MP4 reel for a daily Donghua item."""
     if os.path.exists(reel_path) and os.path.getsize(reel_path) > 0:
         print(f"[Donghua] Reusing existing reel: {reel_path}")
         return True
@@ -88,7 +88,17 @@ def _generate_donghua_reel(item, reel_path):
             cover = Image.open(io.BytesIO(resp.read())).convert("RGB")
         build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="DONGHUA")
         build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="DONGHUA")
-        create_reel_video(tmp_s1, tmp_s2, reel_path)
+        create_reel_video(
+            tmp_s1,
+            tmp_s2,
+            reel_path,
+            title=title,
+            genres=genres,
+            score=score,
+            synopsis=short_desc,
+            media_label="DONGHUA",
+            history=history,
+        )
         print(f"[Donghua] Generated reel: {reel_path}")
         return True
     except Exception as err:
@@ -175,7 +185,7 @@ def update_daily_donghua(post_to_telegram_fn=None):
         prev = existing_by_id.get(m.get("id"), {})
         reel_filename = f"donghua_{m['id']}_{date_tag}.mp4"
         reel_path = f"{REELS_DIR}/{reel_filename}"
-        reel_ok = _generate_donghua_reel(m, reel_path)
+        reel_ok = _generate_donghua_reel(m, reel_path, history=history)
         if reel_ok:
             keep_reel_paths.add(reel_path)
 

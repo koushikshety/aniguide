@@ -98,6 +98,8 @@ def save_history(history):
                 dk: dv for dk, dv in v.items()
                 if isinstance(dk, str) and dk >= cutoff and isinstance(dv, (dict, list))
             }
+        elif k == "_recent_bgm" and isinstance(v, list):
+            pruned[k] = [str(x) for x in v[-3:] if isinstance(x, str)]
         elif isinstance(v, str) and v >= cutoff:
             pruned[k] = v
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
@@ -124,13 +126,56 @@ def load_font(size, bold=True):
     except Exception:
         return ImageFont.load_default()
 
-def pick_bgm():
-    tracks = glob.glob("Music/*.mp3") + glob.glob("music/*.mp3")
-    if tracks:
-        return random.choice(tracks)
-    if os.path.exists("bgm.mp3"):
-        return "bgm.mp3"
-    return None
+MOOD_BGM_POOLS = {
+    "epic": [
+        "bgm24.mp3", "bgm18.mp3", "bgm23.mp3", "bgm14.mp3", "bgm22.mp3",
+        "bgm6.mp3", "bgm20.mp3", "bgm4.mp3", "bgm17.mp3", "bgm.mp3",
+    ],
+    "dark": [
+        "bgm21.mp3", "bgm19.mp3", "bgm15.mp3", "bgm2.mp3", "bgm13.mp3",
+        "bgm16.mp3", "bgm9.mp3",
+    ],
+    "chill": ["bgm1.mp3", "bgm6.mp3", "bgm2.mp3"],
+}
+
+
+def _classify_bgm_mood(genres=""):
+    g = (genres or "").lower()
+    if any(k in g for k in ("dark", "thriller", "horror", "mystery", "psychological", "seinen")):
+        return "dark"
+    if any(k in g for k in ("slice of life", "romance", "comedy", "drama", "music")):
+        return "chill"
+    return "epic"
+
+
+def pick_bgm(genres="", history=None):
+    """Select a mood-matched BGM track from Music/, avoiding the last 3 used tracks."""
+    mood = _classify_bgm_mood(genres)
+    pool_files = MOOD_BGM_POOLS.get(mood, MOOD_BGM_POOLS["epic"])
+    existing = [os.path.join("Music", fn) for fn in pool_files if os.path.exists(os.path.join("Music", fn))]
+
+    if not existing:
+        existing = [
+            p for p in (glob.glob("Music/*.mp3") + glob.glob("music/*.mp3"))
+            if os.path.exists(p)
+        ]
+    if not existing:
+        return "bgm.mp3" if os.path.exists("bgm.mp3") else None
+
+    recent = []
+    if isinstance(history, dict):
+        recent = [str(x) for x in (history.get("_recent_bgm") or [])[-3:]]
+
+    candidates = [p for p in existing if os.path.basename(p) not in recent]
+    if not candidates:
+        candidates = existing
+
+    chosen = random.choice(candidates)
+    if isinstance(history, dict):
+        updated = (recent + [os.path.basename(chosen)])[-3:]
+        history["_recent_bgm"] = updated
+    print(f"[BGM] Mood='{mood}' -> selected '{os.path.basename(chosen)}' (recent={recent})")
+    return chosen
 
 def draw_pill(draw, W, y, text, font, bg_color, text_color=(255, 255, 255, 255), pad_x=30, pad_y=12):
     bbox = draw.textbbox((0, 0), text, font=font)
@@ -150,14 +195,14 @@ def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANG
     is_reel = H > 1500
     badge_font = load_font(32 if is_reel else 28, bold=True)
     badge_text = pick_hook_badge(genres, score, media_label=media_label) if is_reel else "ORIGINAL MANGA DEALS • AMAZON INDIA"
-    draw_pill(draw, W, 140 if is_reel else 40, badge_text, badge_font, (230, 0, 35, 255))
+    draw_pill(draw, W, 110 if is_reel else 40, badge_text, badge_font, (230, 0, 35, 255))
 
-    target_h = 880 if is_reel else 650
+    target_h = 740 if is_reel else 650
     ratio = target_h / cover.height
-    target_w = min(int(cover.width * ratio), 660 if is_reel else 520)
+    target_w = min(int(cover.width * ratio), 580 if is_reel else 520)
     cover_resized = cover.resize((target_w, target_h), Image.Resampling.LANCZOS)
     cx = (W - target_w) // 2
-    cy = 270 if is_reel else 135
+    cy = 215 if is_reel else 135
 
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(shadow).rounded_rectangle(
@@ -167,35 +212,39 @@ def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANG
     canvas = Image.alpha_composite(canvas, shadow)
     draw = ImageDraw.Draw(canvas)
 
-    draw.rounded_rectangle([cx - 6, cy - 6, cx + target_w + 6, cy + target_h + 6], radius=16, fill=(255, 255, 255, 55))
+    # Subtle crimson/cyan glow edge around official key visual
+    glow_color = (0, 200, 230, 95) if media_label == "DONGHUA" else (230, 30, 65, 95)
+    draw.rounded_rectangle([cx - 8, cy - 8, cx + target_w + 8, cy + target_h + 8], radius=18, fill=glow_color)
+    draw.rounded_rectangle([cx - 4, cy - 4, cx + target_w + 4, cy + target_h + 4], radius=16, fill=(255, 255, 255, 70))
     canvas.paste(cover_resized, (cx, cy))
 
     if score:
-        score_font = load_font(30 if is_reel else 26, bold=True)
-        draw_pill(draw, W, cy + target_h - 28, f"★ {score}% RATED ON ANILIST", score_font, (245, 180, 0, 255), (15, 15, 20, 255), pad_x=24, pad_y=10)
+        score_font = load_font(28 if is_reel else 26, bold=True)
+        draw_pill(draw, W, cy + target_h - 26, f"★ {score}% RATED ON ANILIST", score_font, (245, 180, 0, 255), (15, 15, 20, 255), pad_x=24, pad_y=10)
 
-    title_font = load_font(54 if is_reel else 46, bold=True)
-    wrapped = textwrap.wrap(title, width=22 if is_reel else 24)
+    title_font = load_font(50 if is_reel else 46, bold=True)
+    wrapped = textwrap.wrap(title, width=24)
     lines = wrapped[:2]
     if len(wrapped) > 2:
-        lines[1] = lines[1][:19].rstrip() + "..."
-    y_text = (cy + target_h + 60) if is_reel else (cy + target_h + 52)
+        lines[1] = lines[1][:21].rstrip() + "..."
+    y_text = (cy + target_h + 44) if is_reel else (cy + target_h + 52)
     for line in lines:
         tb = draw.textbbox((0, 0), line, font=title_font)
         draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=title_font, fill=(255, 255, 255, 255))
-        y_text += 66 if is_reel else 56
+        y_text += 60 if is_reel else 56
 
-    sub_font = load_font(30 if is_reel else 26, bold=False)
+    sub_font = load_font(28 if is_reel else 26, bold=False)
     if media_label == "DONGHUA":
         sub_text = f"{genres}  |  Watch Order & Guide" if genres else "Canon Watch Order & Guide"
     else:
         sub_text = f"{genres}  |  Watch Order & Box Sets" if genres else "Canon Watch Order & Box Sets"
     sb = draw.textbbox((0, 0), sub_text, font=sub_font)
-    draw.text(((W - (sb[2] - sb[0])) // 2, y_text + 16), sub_text, font=sub_font, fill=(200, 210, 225, 255))
+    draw.text(((W - (sb[2] - sb[0])) // 2, y_text + 12), sub_text, font=sub_font, fill=(200, 210, 225, 255))
 
     brand_font = load_font(32 if is_reel else 28, bold=True)
     brand_text = "SAVE THIS  •  LINK IN BIO" if is_reel else "WATCH ORDER & MANGA  •  LINK IN BIO"
     if is_reel:
+        # Placed below the y=62-66% caption safe zone (y~1190-1320 stays clear)
         draw_pill(draw, W, 1540, brand_text, brand_font, (0, 180, 216, 255), (10, 12, 20, 255), pad_x=34, pad_y=16)
     else:
         bb = draw.textbbox((0, 0), brand_text, font=brand_font)
@@ -210,12 +259,13 @@ def build_reel_slide2(cover, title, short_desc, out_path, media_label="MANGA"):
     canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
     draw = ImageDraw.Draw(canvas)
 
-    draw_pill(draw, W, 280, "WHY FANS LOVE THIS", load_font(34, bold=True), (0, 200, 230, 255), (10, 12, 20, 255))
+    draw_pill(draw, W, 140, "WHY FANS LOVE THIS", load_font(34, bold=True), (0, 200, 230, 255), (10, 12, 20, 255))
 
-    card_x1, card_y1, card_x2, card_y2 = 90, 460, W - 90, 1180
-    draw.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=32, fill=(255, 255, 255, 22), outline=(255, 255, 255, 65), width=2)
+    # Card positioned above the y=62-66% caption safe zone (y=1190..1320 stays clear)
+    card_x1, card_y1, card_x2, card_y2 = 90, 265, W - 90, 960
+    draw.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=32, fill=(255, 255, 255, 22), outline=(0, 200, 230, 95), width=3)
 
-    hook_font = load_font(42, bold=False)
+    hook_font = load_font(40, bold=False)
     fallback_hook = (
         f"Start {title} the right way — full watch guide, episode order, and 5,000+ donghua."
         if media_label == "DONGHUA"
@@ -223,56 +273,141 @@ def build_reel_slide2(cover, title, short_desc, out_path, media_label="MANGA"):
     )
     hook_text = short_desc if short_desc else fallback_hook
     lines = textwrap.wrap(hook_text, width=28)[:7]
-    y_text = card_y1 + 85
+    y_text = card_y1 + 75
     for line in lines:
         tb = draw.textbbox((0, 0), line, font=hook_font)
         draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=hook_font, fill=(240, 244, 250, 255))
-        y_text += 68
+        y_text += 64
 
     cta_pill_text = "COMMENT 'DONGHUA' FOR LINK IN DM" if media_label == "DONGHUA" else "COMMENT 'MANGA' FOR LINK IN DM"
-    draw_pill(draw, W, 1290, cta_pill_text, load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
+    draw_pill(draw, W, 1470, cta_pill_text, load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
 
     cta_font = load_font(30, bold=True)
     cta_text = f"KOMAVELT  •  IG: {INSTAGRAM_HANDLE}"
     cb = draw.textbbox((0, 0), cta_text, font=cta_font)
-    draw.text(((W - (cb[2] - cb[0])) // 2, 1435), cta_text, font=cta_font, fill=(0, 229, 255, 255))
+    draw.text(((W - (cb[2] - cb[0])) // 2, 1595), cta_text, font=cta_font, fill=(0, 229, 255, 255))
 
     eng_font = load_font(28, bold=True)
     eng_text = "SAVE FOR LATER  •  FOLLOW FOR DAILY PICKS"
     eb = draw.textbbox((0, 0), eng_text, font=eng_font)
-    draw.text(((W - (eb[2] - eb[0])) // 2, 1500), eng_text, font=eng_font, fill=(255, 215, 0, 255))
+    draw.text(((W - (eb[2] - eb[0])) // 2, 1660), eng_text, font=eng_font, fill=(255, 215, 0, 255))
 
     canvas.convert("RGB").save(out_path, "JPEG", quality=90)
 
-def create_reel_video(slide1_path, slide2_path, mp4_path):
-    bgm = pick_bgm()
-    if bgm:
-        start_sec = random.randint(8, 18)
-        audio_inputs = ["-i", bgm]
-        audio_filter = f"[2:a]atrim=start={start_sec}:duration=6,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.4,afade=t=out:st=4.8:d=1.2[a]"
-    else:
-        audio_inputs = ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
-        audio_filter = "[2:a]atrim=duration=6,asetpts=PTS-STARTPTS[a]"
+def create_reel_video(
+    slide1_path,
+    slide2_path,
+    mp4_path,
+    title="",
+    genres="",
+    score=None,
+    synopsis="",
+    media_label="MANGA",
+    history=None,
+):
+    """Render a 1080x1920 30fps reel with continuous Ken Burns motion, Gemini 3.8 voiceover,
+    one-word SKILL.md captions, mood-matched Music/, and -14 LUFS audio mastering.
+    """
+    from short_voice_engine import synthesize_short_voiceover
 
-    cmd = [
-        "ffmpeg", "-y",
-        "-loop", "1", "-t", "3", "-i", slide1_path,
-        "-loop", "1", "-t", "3", "-i", slide2_path,
-        *audio_inputs,
-        "-filter_complex",
-        "[0:v]scale=1080:1920,zoompan=z='min(zoom+0.0015,1.08)':d=75:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=25,setsar=1[v0];"
-        "[1:v]scale=1080:1920,zoompan=z='min(zoom+0.0015,1.08)':d=75:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=25,setsar=1[v1];"
-        f"[v0][v1]concat=n=2:v=1:a=0,format=yuv420p[v];{audio_filter}",
-        "-map", "[v]", "-map", "[a]",
-        "-t", "6",
-        "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", "-r", "25",
-        "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
-        "-movflags", "+faststart",
-        mp4_path,
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(res.stderr[-400:])
+    fps = 30
+    fade_dur = 0.5
+    base_dir = os.path.dirname(os.path.abspath(mp4_path)) or "."
+    stem = os.path.splitext(os.path.basename(mp4_path))[0]
+    voice_wav = os.path.join(base_dir, f"tmp_{stem}_voice.wav")
+    ass_path = os.path.join(base_dir, f"tmp_{stem}_caps.ass")
+
+    try:
+        voice_info = synthesize_short_voiceover(
+            title=title or "Top Pick",
+            genres=genres or "",
+            score=score,
+            synopsis=synopsis or "",
+            media_label=media_label,
+            out_voice_wav=voice_wav,
+            out_ass_path=ass_path,
+        )
+
+        if voice_info and os.path.exists(voice_wav):
+            total_dur = max(12.0, float(voice_info["duration_sec"]) + 0.6)
+        else:
+            total_dur = 12.0
+
+        s1_dur = round(total_dur * 0.55 + fade_dur / 2.0, 2)
+        s2_dur = round(total_dur - s1_dur + fade_dur, 2)
+        s1_frames = max(60, int(round(s1_dur * fps)))
+        s2_frames = max(60, int(round(s2_dur * fps)))
+        xfade_offset = round(s1_dur - fade_dur, 2)
+
+        bgm = pick_bgm(genres=genres, history=history)
+        inputs = [
+            "-loop", "1", "-t", f"{s1_dur}", "-i", slide1_path,
+            "-loop", "1", "-t", f"{s2_dur}", "-i", slide2_path,
+        ]
+
+        # Continuous 30fps Ken Burns push-in (scene 1) + gentle zoom-out/drift (scene 2) + smooth xfade
+        v_chain = (
+            f"[0:v]scale=1080:1920,zoompan=z='min(zoom+0.0008,1.10)':d={s1_frames}:"
+            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},setsar=1[v0];"
+            f"[1:v]scale=1080:1920,zoompan=z='if(lte(zoom,1.0),1.08,max(1.0,zoom-0.0006))':d={s2_frames}:"
+            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},setsar=1[v1];"
+            f"[v0][v1]xfade=transition=fade:duration={fade_dur}:offset={xfade_offset}"
+        )
+        if voice_info and os.path.exists(ass_path):
+            esc_ass = ass_path.replace("\\", "/").replace(":", "\\:")
+            v_chain += f",ass='{esc_ass}'"
+        v_chain += ",format=yuv420p[v]"
+
+        fade_out_st = max(0.5, round(total_dur - 1.2, 2))
+        if voice_info and os.path.exists(voice_wav) and bgm:
+            start_sec = random.randint(5, 18)
+            inputs.extend(["-i", voice_wav, "-stream_loop", "-1", "-i", bgm])
+            # Voice at -14 LUFS, BGM ducked 16 LU underneath (-30 LUFS), final master -14 LUFS / <-1.0 dBTP
+            a_chain = (
+                f"[2:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.6,atrim=duration={total_dur}[vnorm];"
+                f"[3:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
+                f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2,"
+                f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
+                f"[vnorm]aformat=channel_layouts=stereo[vst];"
+                f"[vst][bgmnorm]amix=inputs=2:duration=first:normalize=0,"
+                f"loudnorm=I=-14:TP=-1.0:LRA=3[a]"
+            )
+        elif voice_info and os.path.exists(voice_wav):
+            inputs.extend(["-i", voice_wav])
+            a_chain = (
+                f"[2:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.6,atrim=duration={total_dur},"
+                f"aformat=channel_layouts=stereo[a]"
+            )
+        elif bgm:
+            start_sec = random.randint(5, 18)
+            inputs.extend(["-stream_loop", "-1", "-i", bgm])
+            a_chain = (
+                f"[2:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
+                f"afade=t=in:st=0:d=0.4,afade=t=out:st={fade_out_st}:d=1.2,"
+                f"loudnorm=I=-14:TP=-1.0:LRA=3,aformat=channel_layouts=stereo[a]"
+            )
+        else:
+            inputs.extend(["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"])
+            a_chain = f"[2:a]atrim=duration={total_dur},asetpts=PTS-STARTPTS[a]"
+
+        cmd = [
+            "ffmpeg", "-y",
+            *inputs,
+            "-filter_complex", f"{v_chain};{a_chain}",
+            "-map", "[v]", "-map", "[a]",
+            "-t", f"{total_dur}",
+            "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", "-r", str(fps),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-movflags", "+faststart",
+            mp4_path,
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(res.stderr[-500:])
+    finally:
+        for tmp_p in (voice_wav, ass_path):
+            if os.path.exists(tmp_p):
+                os.remove(tmp_p)
 
 def post_to_telegram(photo_path, title, genres, short_desc, link):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -396,7 +531,17 @@ def build_rss(items, history):
             try:
                 build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1)
                 build_reel_slide2(cover, title, short_desc, tmp_s2)
-                create_reel_video(tmp_s1, tmp_s2, reel_path)
+                create_reel_video(
+                    tmp_s1,
+                    tmp_s2,
+                    reel_path,
+                    title=title,
+                    genres=genres,
+                    score=score,
+                    synopsis=short_desc,
+                    media_label="MANGA",
+                    history=history,
+                )
                 video_url = f"{RAW_BASE}{REELS_DIR}/{reel_filename}?v={date_tag}"
             finally:
                 for tmp_f in (tmp_s1, tmp_s2):

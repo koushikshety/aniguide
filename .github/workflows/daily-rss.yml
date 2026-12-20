@@ -24,14 +24,16 @@ jobs:
 
       - name: Install dependencies & FFmpeg
         run: |
-          pip install pillow requests google-auth google-auth-oauthlib google-api-python-client
+          pip install pillow requests google-auth google-auth-oauthlib google-api-python-client google-genai faster-whisper
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
 
       - name: Clean old temp files & generate RSS, Pins, and Reels
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
         run: |
-          rm -f reels/tmp_*.jpg
+          rm -f reels/tmp_*.jpg reels/tmp_*.wav reels/tmp_*.ass
           python generate_rss.py
 
       - name: Commit and push rss.xml, sitemap.xml, pins, and reels
@@ -51,6 +53,8 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
         run: |
           python social_publisher.py
 

@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""Gemini 3.8 Studio voiceover, phonetic pronunciation, and word-level caption engine.
+
+Follows master-animated-shorts (SKILL.md) standards:
+- 20-35s recommendation scripts (~215 WPM) with <18-word concrete plot hooks
+- Dual-layer display_text + phonetic spoken_text (CJK anime/donghua pronunciation map)
+- gemini-3.8-flash-tts (fallback gemini-3.8-flash-lite-tts) via official google-genai SDK
+- Safe silence trimming without clipping consonants + faster-whisper (small.en) alignment
+- SKILL.md Section 9 one-word-at-a-time ASS caption generation
+"""
+
+from __future__ import annotations
+
+import base64
+from difflib import SequenceMatcher
+import json
+import os
+import re
+import subprocess
+import tempfile
+import wave
+from pathlib import Path
+from typing import Any
+
+from google import genai
+from google.genai import types
+
+TTS_PRIMARY_MODEL = "gemini-3.8-flash-tts"
+TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
+SCRIPT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_VOICE_NAME = os.environ.get("GEMINI_TTS_VOICE", "Puck").strip() or "Puck"
+SAMPLE_RATE = 48000
+HTTP_TIMEOUT_MS = 45000
+
+# Base CJK anime, donghua, and manhua pronunciation map (case-insensitive word/phrase)
+CJK_PRONUNCIATION_MAP: dict[str, str] = {
+    "donghua": "Dong-wah",
+    "manhua": "Mahn-wah",
+    "manhwa": "Mahn-wah",
+    "xian ni": "Shyen Nee",
+    "pei": "Pay",
+    "biaoren": "Byow-ren",
+    "wuxia": "Woo-shyah",
+    "xianxia": "Shyen-shyah",
+    "shonen": "Shoh-nen",
+    "seinen": "Say-nen",
+    "isekai": "Ee-seh-kai",
+    "jianghu": "Jyahng-hoo",
+    "dao": "Dow",
+    "qi": "Chee",
+    "cultivation": "cultivation",
+}
+
+_WHISPER_MODEL = None
+
+
+def get_gemini_keys() -> list[str]:
+    """Return configured Gemini API keys in priority order."""
+    keys: list[str] = []
+    for env_name in ("GEMINI_API_KEY", "GEMINI_API_KEY_2"):
+        val = os.environ.get(env_name, "").strip()
+        if val and val not in keys:
+            keys.append(val)
+    return keys
+
+
+def _make_client(api_key: str) -> genai.Client:
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=HTTP_TIMEOUT_MS),
+    )
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        tok in msg
+        for tok in (
+            "429",
+            "503",
+            "unavailable",
+            "resource_exhausted",
+            "quota",
+            "rate",
+            "timeout",
+            "timed out",
+            "high demand",
+        )
+    )
+
+
+def _apply_pronunciation_map(text: str, extra_map: dict[str, str] | None = None) -> str:
+    """Apply CJK + title-specific phonetic respellings for spoken_text without altering display_text."""
+    merged: dict[str, str] = dict(CJK_PRONUNCIATION_MAP)
+    if extra_map:
+        for k, v in extra_map.items():
+            k_clean = str(k).strip()
+            v_clean = str(v).strip()
+            if k_clean and v_clean:
+                merged[k_clean.lower()] = v_clean
+
+    out = text
+    # Sort longest phrases first so multi-word titles match before single words
+    for term in sorted(merged.keys(), key=len, reverse=True):
+        replacement = merged[term]
+        pattern = re.compile(rf"\b{re.escape(term)}\b", flags=re.IGNORECASE)
+        out = pattern.sub(replacement, out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def _strip_inline_directions(text: str) -> str:
+    """Ensure no [bracketed] or (stage) directions leak into spoken_text."""
+    cleaned = re.sub(r"\[[^\]]*\]", " ", text or "")
+    cleaned = re.sub(r"\([^)]*\b(?:voice|tone|pause|whisper|laugh|sigh)\b[^)]*\)", " ", cleaned, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _fallback_script(
+    title: str,
+    genres: str,
+    score: int | None,
+    synopsis: str,
+    media_label: str,
+) -> dict[str, Any]:
+    """Deterministic SKILL.md-compliant 4-beat fallback script when Gemini text API is unavailable."""
+    kind = media_label.lower()
+    clean_syn = re.sub(r"\s+", " ", (synopsis or "").strip())
+    if len(clean_syn) > 130:
+        clean_syn = clean_syn[:127].rsplit(" ", 1)[0].rstrip(",;:") + "."
+    if not clean_syn:
+        clean_syn = f"{title} throws its lead into a brutal {genres or 'fantasy'} world where every mistake is fatal."
+
+    score_phrase = f"rated {score} percent by fans" if score else "one of the sharpest hidden gems out right now"
+    raw_beats = [
+        {
+            "id": "hook",
+            "speech_metadata": {"style": "confident storyteller voice, fast and punchy"},
+            "display_text": f"Most viewers skip {title} in the first minute, and miss an unforgettable twist.",
+        },
+        {
+            "id": "stakes",
+            "speech_metadata": {"style": "warm, conversational, intrigued"},
+            "display_text": f"You see, this {kind} is {score_phrase} for a reason.",
+        },
+        {
+            "id": "turn",
+            "speech_metadata": {"style": "low, serious voice, building tension"},
+            "display_text": clean_syn,
+        },
+        {
+            "id": "closer",
+            "speech_metadata": {"style": "crisp, confident, inviting"},
+            "display_text": f"Save this now and grab the exact {title} watch order in the link.",
+        },
+    ]
+    beats = []
+    for b in raw_beats:
+        dt = b["display_text"]
+        beats.append({
+            "id": b["id"],
+            "speech_metadata": b["speech_metadata"],
+            "display_text": dt,
+            "spoken_text": _apply_pronunciation_map(dt),
+        })
+    return {"title": title, "phonetic_map": {}, "beats": beats}
+
+
+def generate_short_script(
+    title: str,
+    genres: str,
+    score: int | None,
+    synopsis: str,
+    media_label: str = "DONGHUA",
+) -> dict[str, Any]:
+    """Generate a 20-35s (~75-115 words) 4-beat SKILL.md script with dual-layer display & spoken text."""
+    keys = get_gemini_keys()
+    if not keys:
+        return _fallback_script(title, genres, score, synopsis, media_label)
+
+    kind = "donghua (Chinese anime)" if media_label == "DONGHUA" else "manga and anime"
+    prompt = f"""Write a 4-beat vertical short narration script for "{title}" ({kind}).
+Genres: {genres or 'Action, Fantasy'}
+AniList Score: {score or 'N/A'}%
+Synopsis: {synopsis or 'N/A'}
+
+STRICT RULES (master-animated-shorts SKILL.md):
+1. Total length: 75 to 110 words (22 to 32 seconds at 215 WPM).
+2. Beat 1 ("hook"): UNDER 18 words. Concrete plot tension or strange premise from the story. ZERO "Did you know", ZERO "Hey guys", ZERO generic filler.
+3. Beat 2 ("stakes"): Re-ground the viewer ("You see," or "Imagine") with what makes the conflict or world brutal/unique.
+4. Beat 3 ("turn"): Escalate the hidden twist, power system, or emotional stakes without spoiling the ending.
+5. Beat 4 ("closer"): One crisp, punchy line telling viewers to save this and check the watch order link.
+6. NEVER put bracketed stage directions like [excitedly] inside display_text or spoken_text. Put delivery tone ONLY in speech_metadata.style.
+7. Provide "phonetic_map": phonetic English respellings for "{title}" and any Chinese/Japanese/Korean protagonist names or terms (e.g. "Xian Ni": "Shyen Nee", "Donghua": "Dong-wah").
+
+Return ONLY valid JSON:
+{{
+  "phonetic_map": {{"Term": "Pho-net-ic"}},
+  "beats": [
+    {{"id": "hook", "style": "confident storyteller voice, fast and punchy", "display_text": "..."}},
+    {{"id": "stakes", "style": "warm, conversational, intrigued", "display_text": "..."}},
+    {{"id": "turn", "style": "low, serious voice, building tension", "display_text": "..."}},
+    {{"id": "closer", "style": "crisp, confident, inviting", "display_text": "..."}}
+  ]
+}}"""
+
+    for key in keys:
+        try:
+            client = _make_client(key)
+            resp = client.models.generate_content(
+                model=SCRIPT_MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.7,
+                ),
+            )
+            data = json.loads(resp.text or "{}")
+            raw_beats = data.get("beats") or []
+            if len(raw_beats) < 3:
+                continue
+            phonetic_map = data.get("phonetic_map") or {}
+            beats = []
+            for idx, b in enumerate(raw_beats[:4]):
+                dt = _strip_inline_directions(str(b.get("display_text", "")).strip())
+                if not dt:
+                    continue
+                style = str(b.get("style") or "warm, conversational storyteller").strip()
+                beats.append({
+                    "id": str(b.get("id") or f"beat_{idx + 1}"),
+                    "speech_metadata": {"style": style},
+                    "display_text": dt,
+                    "spoken_text": _apply_pronunciation_map(dt, phonetic_map),
+                })
+            if len(beats) >= 3:
+                return {"title": title, "phonetic_map": phonetic_map, "beats": beats}
+        except Exception as err:
+            print(f"[VoiceEngine] Script generation error ({SCRIPT_MODEL}): {err}")
+            if not _is_transient_error(err):
+                break
+
+    return _fallback_script(title, genres, score, synopsis, media_label)
+
+
+def _synth_tts_beat(
+    spoken_text: str,
+    style: str,
+    out_wav: Path,
+    voice_name: str = DEFAULT_VOICE_NAME,
+) -> bool:
+    """Synthesize one beat via Gemini 3.8 Studio TTS and trim silences safely without clipping consonants."""
+    keys = get_gemini_keys()
+    if not keys:
+        return False
+
+    clean_spoken = _strip_inline_directions(spoken_text)
+    if not clean_spoken:
+        return False
+
+    prompt = f"Speak in this style: {style}\n\n{clean_spoken}" if style else clean_spoken
+    models = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL)
+
+    for model in models:
+        for key in keys:
+            try:
+                client = _make_client(key)
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_modalities=["AUDIO"],
+                        speech_config=types.SpeechConfig(
+                            voice_config=types.VoiceConfig(
+                                prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                    voice_name=voice_name
+                                )
+                            )
+                        ),
+                    ),
+                )
+                audio_bytes = None
+                for cand in resp.candidates or []:
+                    for part in (cand.content.parts if cand.content else []) or []:
+                        inline = getattr(part, "inline_data", None)
+                        if inline and getattr(inline, "data", None):
+                            data = inline.data
+                            audio_bytes = base64.b64decode(data) if isinstance(data, str) else bytes(data)
+                            break
+                    if audio_bytes:
+                        break
+                if not audio_bytes:
+                    raise RuntimeError(f"{model} returned empty audio payload")
+
+                raw_tmp = out_wav.with_suffix(".raw.wav")
+                if audio_bytes[:4] == b"RIFF":
+                    raw_tmp.write_bytes(audio_bytes)
+                else:
+                    with wave.open(str(raw_tmp), "wb") as wf:
+                        wf.setnchannels(1)
+                        wf.setsampwidth(2)
+                        wf.setframerate(24000)
+                        wf.writeframes(audio_bytes)
+
+                # Safe silence trim: start_silence=0.04 preserves leading/trailing consonant edges
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-i", str(raw_tmp),
+                        "-af",
+                        "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
+                        "areverse,"
+                        "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
+                        "areverse",
+                        "-ar", str(SAMPLE_RATE), "-ac", "1", str(out_wav),
+                    ],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                raw_tmp.unlink(missing_ok=True)
+                return True
+            except Exception as err:
+                print(f"[VoiceEngine] TTS error ({model}): {err}")
+                if not _is_transient_error(err):
+                    break
+    return False
+
+
+def _wav_duration(wav_path: Path) -> float:
+    with wave.open(str(wav_path), "rb") as wf:
+        return wf.getnframes() / float(wf.getframerate())
+
+
+def _concat_beats_to_voice(beat_wavs: list[tuple[dict[str, Any], Path, float]], out_voice_wav: Path) -> None:
+    """Concatenate beat WAVs with crisp 0.14-0.20s inter-beat pauses into a single 48kHz mono WAV."""
+    parts: list[str] = []
+    filter_inputs: list[str] = []
+    for idx, (_beat, wav_path, _dur) in enumerate(beat_wavs):
+        parts.extend(["-i", str(wav_path)])
+        gap = 0.20 if idx == 0 else 0.14
+        if idx < len(beat_wavs) - 1:
+            filter_inputs.append(f"[{idx}:a]apad=pad_dur={gap}[a{idx}];")
+        else:
+            filter_inputs.append(f"[{idx}:a]anull[a{idx}];")
+
+    concat_str = "".join(f"[a{i}]" for i in range(len(beat_wavs)))
+    filter_complex = "".join(filter_inputs) + f"{concat_str}concat=n={len(beat_wavs)}:v=0:a=1[out]"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", *parts,
+            "-filter_complex", filter_complex,
+            "-map", "[out]",
+            "-ar", str(SAMPLE_RATE), "-ac", "1",
+            str(out_voice_wav),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _get_whisper_model():
+    global _WHISPER_MODEL
+    if _WHISPER_MODEL is None:
+        from faster_whisper import WhisperModel
+        _WHISPER_MODEL = WhisperModel("small.en", device="cpu", compute_type="int8")
+    return _WHISPER_MODEL
+
+
+def _clean_caption_word(word: str) -> str:
+    """Drop outer punctuation/quotes per SKILL.md Section 9 while keeping apostrophes/hyphens."""
+    cleaned = re.sub(r'^["\'“”‘’(\[]+|["\'“”‘’),.!?;:\])]+$', "", word.strip())
+    return cleaned
+
+
+def _align_with_faster_whisper(
+    voice_wav: Path,
+    beats: list[dict[str, Any]],
+) -> list[dict[str, Any]] | None:
+    """Run faster-whisper (small.en) for word timestamps and align back to display_text tokens."""
+    display_tokens = [
+        _clean_caption_word(tok)
+        for b in beats
+        for tok in b["display_text"].split()
+    ]
+    display_tokens = [t for t in display_tokens if t]
+    if not display_tokens:
+        return None
+
+    try:
+        model = _get_whisper_model()
+        segments, _info = model.transcribe(str(voice_wav), word_timestamps=True, language="en")
+        recognized: list[tuple[str, float, float]] = []
+        for seg in segments:
+            for w in seg.words or []:
+                w_txt = _clean_caption_word(w.word)
+                if w_txt:
+                    recognized.append((w_txt.lower(), float(w.start), float(w.end)))
+        if len(recognized) < max(3, int(len(display_tokens) * 0.4)):
+            return None
+
+        disp_lower = [t.lower() for t in display_tokens]
+        rec_lower = [r[0] for r in recognized]
+        matcher = SequenceMatcher(None, disp_lower, rec_lower, autojunk=False)
+
+        aligned: list[tuple[float, float] | None] = [None] * len(display_tokens)
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag == "equal":
+                for k in range(i2 - i1):
+                    aligned[i1 + k] = (recognized[j1 + k][1], recognized[j1 + k][2])
+            elif tag == "replace" and (i2 - i1) > 0 and (j2 - j1) > 0:
+                span_start = recognized[j1][1]
+                span_end = recognized[j2 - 1][2]
+                count = i2 - i1
+                step = max(0.08, (span_end - span_start) / count)
+                for k in range(count):
+                    s = span_start + k * step
+                    aligned[i1 + k] = (s, s + step)
+
+        total_dur = _wav_duration(voice_wav)
+        # Fill any unmatched slots by interpolating between neighbors
+        last_end = 0.05
+        for idx in range(len(aligned)):
+            if aligned[idx] is not None:
+                last_end = aligned[idx][1]
+                continue
+            next_start = total_dur
+            gap_count = 1
+            for j in range(idx + 1, len(aligned)):
+                if aligned[j] is not None:
+                    next_start = aligned[j][0]
+                    break
+                gap_count += 1
+            step = max(0.08, (next_start - last_end) / gap_count)
+            aligned[idx] = (last_end, min(total_dur, last_end + step))
+            last_end = aligned[idx][1]
+
+        return [
+            {"w": tok, "s": round(ts[0], 3), "e": round(max(ts[0] + 0.06, ts[1]), 3)}
+            for tok, ts in zip(display_tokens, aligned)
+            if ts is not None
+        ]
+    except Exception as err:
+        print(f"[VoiceEngine] faster-whisper alignment fallback: {err}")
+        return None
+
+
+def _align_proportional(beat_wavs: list[tuple[dict[str, Any], Path, float]]) -> list[dict[str, Any]]:
+    """Deterministic proportional word alignment fallback per beat WAV duration."""
+    words_out: list[dict[str, Any]] = []
+    cursor = 0.0
+    for idx, (beat, _wav, dur) in enumerate(beat_wavs):
+        tokens = [_clean_caption_word(t) for t in beat["display_text"].split()]
+        tokens = [t for t in tokens if t]
+        weights = [max(1, len(re.sub(r"[^A-Za-z0-9']", "", t))) + 1.5 for t in tokens]
+        total_w = sum(weights) or 1.0
+        t = cursor
+        for tok, wt in zip(tokens, weights):
+            wd = dur * (wt / total_w)
+            words_out.append({"w": tok, "s": round(t, 3), "e": round(t + wd, 3)})
+            t += wd
+        cursor += dur + (0.20 if idx == 0 else 0.14)
+    return words_out
+
+
+def _fmt_ass_time(sec: float) -> str:
+    sec = max(0.0, sec)
+    h = int(sec // 3600)
+    m = int((sec % 3600) // 60)
+    s = sec % 60
+    return f"{h}:{m:02d}:{s:05.2f}"
+
+
+def build_ass_subtitles(words: list[dict[str, Any]], out_ass_path: str) -> str:
+    """Write SKILL.md Section 9 one-word-at-a-time ASS subtitles (white, 65px, black outline, y~63%)."""
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 1080\n"
+        "PlayResY: 1920\n"
+        "WrapStyle: 2\n"
+        "ScaledBorderAndShadow: yes\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        # Alignment=2 (bottom-center), MarginV=690 -> baseline at 1920-690=1230 (~64% down frame)
+        "Style: WordCap,DejaVu Sans,65,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,"
+        "-1,0,0,0,100,100,0,0,1,10,3,2,60,60,690,1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+    events: list[str] = []
+    for idx, item in enumerate(words):
+        word = str(item.get("w", "")).strip()
+        if not word:
+            continue
+        start = float(item["s"])
+        end = float(item["e"])
+        # Clear 0.35s after word ends if next word hasn't started (SKILL.md Section 9)
+        max_end = end + 0.35
+        if idx + 1 < len(words):
+            next_start = float(words[idx + 1]["s"])
+            end_ts = min(max_end, next_start)
+        else:
+            end_ts = max_end
+        if end_ts <= start:
+            end_ts = start + 0.08
+        safe_word = word.replace("{", "").replace("}", "").replace("\\", "")
+        events.append(f"Dialogue: 0,{_fmt_ass_time(start)},{_fmt_ass_time(end_ts)},WordCap,,0,0,0,,{safe_word}")
+
+    Path(out_ass_path).write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return out_ass_path
+
+
+def synthesize_short_voiceover(
+    title: str,
+    genres: str,
+    score: int | None,
+    synopsis: str,
+    media_label: str,
+    out_voice_wav: str,
+    out_ass_path: str,
+) -> dict[str, Any] | None:
+    """End-to-end voiceover + word-aligned ASS subtitle generation.
+
+    Returns metadata dict on success, or None if no Gemini API key / TTS fails
+    so callers can gracefully fall back to music-only high-motion reels.
+    """
+    if not get_gemini_keys():
+        print("[VoiceEngine] No GEMINI_API_KEY set; falling back to music-only high-motion reel.")
+        return None
+
+    script = generate_short_script(title, genres, score, synopsis, media_label=media_label)
+    beats = script.get("beats") or []
+    if not beats:
+        return None
+
+    with tempfile.TemporaryDirectory(prefix="aniguide_tts_") as tmpdir:
+        tmp_path = Path(tmpdir)
+        beat_wavs: list[tuple[dict[str, Any], Path, float]] = []
+        for idx, beat in enumerate(beats):
+            b_wav = tmp_path / f"beat_{idx}.wav"
+            ok = _synth_tts_beat(
+                beat["spoken_text"],
+                beat["speech_metadata"]["style"],
+                b_wav,
+            )
+            if not ok:
+                print(f"[VoiceEngine] Failed synthesizing beat {idx}; falling back to music-only reel.")
+                return None
+            beat_wavs.append((beat, b_wav, _wav_duration(b_wav)))
+
+        voice_path = Path(out_voice_wav)
+        _concat_beats_to_voice(beat_wavs, voice_path)
+        duration = _wav_duration(voice_path)
+
+        words = _align_with_faster_whisper(voice_path, beats)
+        align_mode = "faster-whisper"
+        if not words:
+            words = _align_proportional(beat_wavs)
+            align_mode = "proportional"
+
+        build_ass_subtitles(words, out_ass_path)
+        print(
+            f"[VoiceEngine] Synthesized '{title}' ({duration:.2f}s, {len(words)} words, align={align_mode})"
+        )
+        return {
+            "duration_sec": round(duration, 2),
+            "words_count": len(words),
+            "align_mode": align_mode,
+            "script": script,
+        }

@@ -3,6 +3,8 @@
 import json
 import os
 import re
+import subprocess
+import tempfile
 import time
 from datetime import datetime, timezone
 
@@ -278,6 +280,106 @@ def upload_to_instagram(video_url, item):
     return media_id
 
 
+def verify_reel_visuals(video_path, title=""):
+    """Sample 2 frames from the rendered reel and verify via gemini-3.5-flash-lite Vision.
+
+    Checks for: (1) corrupted/blank frames, (2) goofy/off-topic 3D cartoon stock characters,
+    and (3) overlapping unreadable text. Gracefully returns True if no GEMINI_API_KEY is set.
+    """
+    keys = [
+        os.getenv("GEMINI_API_KEY", "").strip(),
+        os.getenv("GEMINI_API_KEY_2", "").strip(),
+    ]
+    keys = [k for k in keys if k]
+    if not keys:
+        print(f"[VisualQA] Skipped for '{title}' (no GEMINI_API_KEY set).")
+        return True
+    if not video_path or not os.path.exists(video_path):
+        print(f"[VisualQA] Missing local video '{video_path}' for '{title}'; skipping local QA.")
+        return True
+
+    dur = 12.0
+    try:
+        probe = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", video_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if probe.returncode == 0 and probe.stdout.strip():
+            dur = max(4.0, float(probe.stdout.strip()))
+    except Exception:
+        pass
+
+    timestamps = [min(2.0, dur * 0.2), round(dur * 0.55, 2)]
+    with tempfile.TemporaryDirectory(prefix="aniguide_qa_") as tmpdir:
+        frame_bytes = []
+        for idx, ts in enumerate(timestamps, start=1):
+            out_jpg = os.path.join(tmpdir, f"frame_{idx}.jpg")
+            res = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-ss", str(ts), "-i", video_path,
+                    "-vframes", "1", "-q:v", "3", out_jpg,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if res.returncode == 0 and os.path.exists(out_jpg) and os.path.getsize(out_jpg) > 0:
+                with open(out_jpg, "rb") as f:
+                    frame_bytes.append(f.read())
+
+        if not frame_bytes:
+            print(f"[VisualQA] Could not extract frames from '{video_path}'; allowing publish.")
+            return True
+
+        try:
+            from google import genai
+            from google.genai import types
+        except ImportError:
+            print("[VisualQA] google-genai not installed; skipping Vision QA.")
+            return True
+
+        prompt = (
+            f"Inspect these 2 frames from an anime/donghua vertical Short for '{title}'. "
+            "Verify ALL THREE rules:\n"
+            "1. No corrupted, blank, or garbled images.\n"
+            "2. No goofy or off-topic 3D cartoon stock characters.\n"
+            "3. No overlapping unreadable text.\n"
+            'Return ONLY valid JSON: {"pass": true/false, "reason": "short summary"}'
+        )
+        contents = [prompt] + [
+            types.Part.from_bytes(data=fb, mime_type="image/jpeg") for fb in frame_bytes
+        ]
+
+        for key in keys:
+            try:
+                client = genai.Client(
+                    api_key=key,
+                    http_options=types.HttpOptions(timeout=45000),
+                )
+                resp = client.models.generate_content(
+                    model="gemini-3.5-flash-lite",
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.1,
+                    ),
+                )
+                verdict = json.loads(resp.text or "{}")
+                passed = bool(verdict.get("pass", True))
+                reason = verdict.get("reason", "")
+                print(f"[VisualQA] '{title}' -> pass={passed} ({reason})")
+                return passed
+            except Exception as err:
+                print(f"[VisualQA] Vision check warning for '{title}': {err}")
+                continue
+    return True
+
+
 def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
     """Publish all of today's generated Donghua reels to YouTube Shorts & Instagram Reels with duplicate guards."""
     today_iso = date_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -311,6 +413,11 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         reel_file = entry.get("reel_file", "")
         reel_url = entry.get("reel_url", "")
         print(f"[Social] ({idx}/{total}) Processing Donghua '{title}' (id={entry.get('id')}, reel={reel_file})")
+
+        if not (entry.get("youtube") and entry.get("instagram")):
+            if not verify_reel_visuals(reel_file, title=title):
+                print(f"[Social] ({idx}/{total}) VisualQA rejected '{title}'; skipping YouTube/Instagram upload.")
+                continue
 
         if entry.get("youtube"):
             print(f"[YouTube] ({idx}/{total}) Already posted '{title}' for {entry.get('date', today_iso)} (id={entry.get('youtube_id')}), skipping.")
