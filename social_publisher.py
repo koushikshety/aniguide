@@ -7,8 +7,13 @@ import subprocess
 import tempfile
 import time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import requests
+
+IST = ZoneInfo("Asia/Kolkata")
+SHORTS_HISTORY_KEY = "_shorts_posts"
+SHORTS_DAILY_QUOTA = {"jp_anime": 2, "cn_donghua": 1}
 
 SITE_URL = "https://aniguide.aniguide-hub.workers.dev/"
 DONGHUA_HUB_URL = f"{SITE_URL}donghua-manhua.html"
@@ -43,10 +48,10 @@ def save_posted_history(history, history_file=HISTORY_FILE):
         json.dump(history, f, indent=2, ensure_ascii=False)
 
 
-def build_youtube_title(title):
+def build_youtube_title(title, category="cn_donghua"):
     """Build a YouTube Shorts title <= 100 chars that always includes #Shorts."""
-    clean = re.sub(r"\s+", " ", (title or "Top Donghua")).strip()
-    suffix = " — Donghua Watch Guide #Shorts"
+    clean = re.sub(r"\s+", " ", (title or ("Top Anime" if category == "jp_anime" else "Top Donghua"))).strip()
+    suffix = " — Anime Watch Guide #Shorts" if category == "jp_anime" else " — Donghua Watch Guide #Shorts"
     if len(clean) + len(suffix) <= 100:
         return clean + suffix
     short_suffix = " #Shorts"
@@ -57,21 +62,25 @@ def build_youtube_title(title):
 
 
 def build_youtube_description(item):
-    """Build YouTube Shorts description reusing exact donghua metadata, links, and hashtags."""
-    title = (item.get("title") or "Top Donghua").strip()
+    """Build YouTube Shorts description reusing exact metadata, links, and hashtags."""
+    category = item.get("category") or "cn_donghua"
+    is_jp = category == "jp_anime"
+    title = (item.get("title") or ("Top Anime" if is_jp else "Top Donghua")).strip()
     genres = (item.get("genres") or "").strip()
     synopsis = (item.get("synopsis") or "").strip()
-    watch_url = (item.get("watch_url") or DONGHUA_HUB_URL).strip()
+    watch_url = (item.get("watch_url") or (SITE_URL if is_jp else DONGHUA_HUB_URL)).strip()
     amazon_url = (item.get("amazon_url") or "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21").strip()
-    hashtags = (item.get("hashtags") or DEFAULT_HASHTAGS).strip()
+    default_tags = "#anime #manga #komavelt #shorts" if is_jp else DEFAULT_HASHTAGS
+    hashtags = (item.get("hashtags") or default_tags).strip()
 
-    header = f"{title} ({genres}) — Must-Watch Donghua!" if genres else f"{title} — Must-Watch Donghua!"
+    label = "Must-Watch Anime!" if is_jp else "Must-Watch Donghua!"
+    header = f"{title} ({genres}) — {label}" if genres else f"{title} — {label}"
     lines = [header]
     if synopsis:
         lines.extend(["", synopsis])
     lines.extend([
         "",
-        f"Donghua & Manhua Watch Hub: {watch_url}",
+        f"{'Anime & Manga Hub' if is_jp else 'Donghua & Manhua Watch Hub'}: {watch_url}",
         f"Manga & Box Set Deals (Amazon India): {amazon_url}",
         f"Telegram Deals ({TELEGRAM_CHAT_ID}): {TELEGRAM_URL}",
         f"Instagram ({INSTAGRAM_HANDLE}): {INSTAGRAM_URL}",
@@ -84,8 +93,9 @@ def build_youtube_description(item):
 
 
 def build_youtube_tags(item):
-    """Build up to 8 clean YouTube tags from genres and core Donghua keywords."""
-    base = ["donghua", "manhua", "anime", "komavelt", "shorts"]
+    """Build up to 8 clean YouTube tags from genres and core keywords."""
+    is_jp = (item.get("category") or "cn_donghua") == "jp_anime"
+    base = ["anime", "manga", "komavelt", "shorts"] if is_jp else ["donghua", "manhua", "anime", "komavelt", "shorts"]
     raw_genres = [g.strip().lower() for g in str(item.get("genres") or "").split(",") if g.strip()]
     seen, tags = set(), []
     for tag in base + raw_genres:
@@ -97,26 +107,39 @@ def build_youtube_tags(item):
 
 
 def build_instagram_caption(item):
-    """Build Instagram Reels caption reusing exact donghua metadata, links, and hashtags."""
-    title = (item.get("title") or "Top Donghua").strip()
+    """Build Instagram Reels caption reusing exact metadata, links, and hashtags."""
+    is_jp = (item.get("category") or "cn_donghua") == "jp_anime"
+    title = (item.get("title") or ("Top Anime" if is_jp else "Top Donghua")).strip()
     genres = (item.get("genres") or "").strip()
     synopsis = (item.get("synopsis") or "").strip()
-    watch_url = (item.get("watch_url") or DONGHUA_HUB_URL).strip()
-    hashtags = (item.get("hashtags") or DEFAULT_HASHTAGS).strip()
+    watch_url = (item.get("watch_url") or (SITE_URL if is_jp else DONGHUA_HUB_URL)).strip()
+    default_tags = "#anime #manga #komavelt #shorts" if is_jp else DEFAULT_HASHTAGS
+    hashtags = (item.get("hashtags") or default_tags).strip()
 
     header = f"🔥 Stop sleeping on {title} ({genres})!" if genres else f"🔥 Stop sleeping on {title}!"
     parts = [header]
     if synopsis:
         parts.extend(["", synopsis])
-    parts.extend([
-        "",
-        "💬 Comment DONGHUA for the watch guide & check the link in bio!",
-        f"🐉 5,000+ Donghua & Manhua Hub: {watch_url}",
-        f"📢 Telegram ({TELEGRAM_CHAT_ID}): {TELEGRAM_URL}",
-        f"📸 Follow {INSTAGRAM_HANDLE} for daily anime, donghua & manga picks!",
-        "",
-        hashtags,
-    ])
+    if is_jp:
+        parts.extend([
+            "",
+            "💬 Comment ANIME for the watch guide & check the link in bio!",
+            f"🎌 Anime & Manga Watch Hub: {watch_url}",
+            f"📢 Telegram ({TELEGRAM_CHAT_ID}): {TELEGRAM_URL}",
+            f"📸 Follow {INSTAGRAM_HANDLE} for daily anime, donghua & manga picks!",
+            "",
+            hashtags,
+        ])
+    else:
+        parts.extend([
+            "",
+            "💬 Comment DONGHUA for the watch guide & check the link in bio!",
+            f"🐉 5,000+ Donghua & Manhua Hub: {watch_url}",
+            f"📢 Telegram ({TELEGRAM_CHAT_ID}): {TELEGRAM_URL}",
+            f"📸 Follow {INSTAGRAM_HANDLE} for daily anime, donghua & manga picks!",
+            "",
+            hashtags,
+        ])
     return "\n".join(parts)[:2100]
 
 
@@ -145,7 +168,7 @@ def upload_to_youtube(video_path, item):
     )
     yt = build("youtube", "v3", credentials=creds)
 
-    yt_title = build_youtube_title(item.get("title"))
+    yt_title = build_youtube_title(item.get("title"), category=item.get("category") or "cn_donghua")
     body = {
         "snippet": {
             "title": yt_title,
@@ -381,38 +404,62 @@ def verify_reel_visuals(video_path, title=""):
 
 
 def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
-    """Publish all of today's generated Donghua reels to YouTube Shorts & Instagram Reels with duplicate guards."""
-    today_iso = date_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    """Publish today's IST Shorts strictly enforcing 2 jp_anime + 1 cn_donghua quota."""
+    today_ist = date_iso or datetime.now(IST).strftime("%Y-%m-%d")
     history = load_posted_history(history_file)
-    donghua_posts = history.get(DONGHUA_HISTORY_KEY)
-    if not isinstance(donghua_posts, dict) or not donghua_posts:
-        print("[Social] No Donghua post records found in posted_history.json. Nothing to publish.")
-        return
 
-    raw_entries = donghua_posts.get(today_iso)
-    if raw_entries is None:
-        latest_key = sorted(donghua_posts.keys())[-1]
-        raw_entries = donghua_posts[latest_key]
-        print(f"[Social] No entry for {today_iso}; using latest Donghua entry ({latest_key}).")
-
-    if isinstance(raw_entries, dict):
-        entries = [raw_entries]
-    elif isinstance(raw_entries, list):
-        entries = [e for e in raw_entries if isinstance(e, dict)]
-    else:
+    shorts_map = history.setdefault(SHORTS_HISTORY_KEY, {})
+    if not isinstance(shorts_map, dict):
+        shorts_map = {}
+        history[SHORTS_HISTORY_KEY] = shorts_map
+    entries = shorts_map.get(today_ist)
+    if not isinstance(entries, list):
         entries = []
+        shorts_map[today_ist] = entries
+
+    # Backwards-compatibility: merge any CN entries from _donghua_posts[today_ist]
+    donghua_posts = history.get(DONGHUA_HISTORY_KEY) or {}
+    raw_cn = donghua_posts.get(today_ist) if isinstance(donghua_posts, dict) else None
+    cn_fallback = [raw_cn] if isinstance(raw_cn, dict) else (raw_cn if isinstance(raw_cn, list) else [])
+    seen_keys = {(e.get("category") or "cn_donghua", e.get("id")) for e in entries if isinstance(e, dict)}
+    for cn_item in cn_fallback:
+        if isinstance(cn_item, dict):
+            cn_item.setdefault("category", "cn_donghua")
+            cn_item.setdefault("date_ist", today_ist)
+            if ("cn_donghua", cn_item.get("id")) not in seen_keys:
+                entries.append(cn_item)
+                seen_keys.add(("cn_donghua", cn_item.get("id")))
 
     if not entries:
-        print("[Social] No valid Donghua entries to publish.")
+        print(f"[Social] No Shorts queued for {today_ist} IST in posted_history.json. Nothing to publish.")
         return
 
+    published_counts = {"jp_anime": 0, "cn_donghua": 0}
+    for e in entries:
+        if isinstance(e, dict) and (e.get("youtube") or e.get("instagram")):
+            cat = e.get("category") or "cn_donghua"
+            if cat in published_counts:
+                published_counts[cat] += 1
+
     total = len(entries)
-    print(f"[Social] Found {total} Donghua item(s) to process.")
+    print(f"[Social] {today_ist} IST: {total} queued Short(s). Already published: {published_counts}")
     for idx, entry in enumerate(entries, start=1):
-        title = entry.get("title", "Unknown Donghua")
+        if not isinstance(entry, dict):
+            continue
+        cat = entry.get("category") or "cn_donghua"
+        if cat not in SHORTS_DAILY_QUOTA:
+            continue
+        entry.setdefault("category", cat)
+        entry.setdefault("date_ist", today_ist)
+        title = entry.get("title", "Unknown")
         reel_file = entry.get("reel_file", "")
         reel_url = entry.get("reel_url", "")
-        print(f"[Social] ({idx}/{total}) Processing Donghua '{title}' (id={entry.get('id')}, reel={reel_file})")
+        already_started = bool(entry.get("youtube") or entry.get("instagram"))
+        if not already_started and published_counts[cat] >= SHORTS_DAILY_QUOTA[cat]:
+            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: {today_ist} IST quota ({SHORTS_DAILY_QUOTA[cat]}) reached.")
+            continue
+
+        print(f"[Social] ({idx}/{total}) Processing [{cat}] '{title}' (id={entry.get('id')}, reel={reel_file})")
 
         if not (entry.get("youtube") and entry.get("instagram")):
             if not verify_reel_visuals(reel_file, title=title):
@@ -420,25 +467,31 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                 continue
 
         if entry.get("youtube"):
-            print(f"[YouTube] ({idx}/{total}) Already posted '{title}' for {entry.get('date', today_iso)} (id={entry.get('youtube_id')}), skipping.")
+            print(f"[YouTube] ({idx}/{total}) Already posted '{title}' for {entry.get('date_ist', today_ist)} (id={entry.get('youtube_id')}), skipping.")
         else:
             try:
                 yt_id = upload_to_youtube(reel_file, entry)
                 if yt_id:
                     entry["youtube"] = True
                     entry["youtube_id"] = yt_id
+                    if not already_started:
+                        published_counts[cat] += 1
+                        already_started = True
                     save_posted_history(history, history_file)
             except Exception as err:
                 print(f"[YouTube] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
 
         if entry.get("instagram"):
-            print(f"[Instagram] ({idx}/{total}) Already posted '{title}' for {entry.get('date', today_iso)} (id={entry.get('instagram_id')}), skipping.")
+            print(f"[Instagram] ({idx}/{total}) Already posted '{title}' for {entry.get('date_ist', today_ist)} (id={entry.get('instagram_id')}), skipping.")
         else:
             try:
                 ig_id = upload_to_instagram(reel_url, entry)
                 if ig_id:
                     entry["instagram"] = True
                     entry["instagram_id"] = ig_id
+                    if not already_started:
+                        published_counts[cat] += 1
+                        already_started = True
                     save_posted_history(history, history_file)
             except Exception as err:
                 print(f"[Instagram] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")

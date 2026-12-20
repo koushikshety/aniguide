@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import glob
 import html
 import io
@@ -13,12 +14,16 @@ except ImportError:
     Image = None
 
 from generate_rss import (
+    IST,
     RAW_BASE,
     REELS_DIR,
+    SHORTS_DAILY_QUOTA,
+    SHORTS_HISTORY_KEY,
     build_graphic,
     build_reel_slide2,
     clean_hook_sentence,
     create_reel_video,
+    is_recently_posted,
     load_history,
     sanitize_text,
     save_history,
@@ -36,6 +41,7 @@ query ($page: Int, $perPage: Int) {
   Page(page: $page, perPage: $perPage) {
     media(type: ANIME, countryOfOrigin: "CN", sort: POPULARITY_DESC, isAdult: false) {
       id
+      countryOfOrigin
       title { english romaji }
       genres
       averageScore
@@ -111,13 +117,42 @@ def _generate_donghua_reel(item, reel_path, history=None):
 
 
 def update_daily_donghua(post_to_telegram_fn=None):
-    now_utc = datetime.now(timezone.utc)
-    day_num = now_utc.timetuple().tm_yday
-    today_iso = now_utc.strftime("%Y-%m-%d")
-    date_tag = now_utc.strftime("%Y%m%d")
+    now_ist = datetime.now(IST)
+    day_num = now_ist.timetuple().tm_yday
+    today_iso = now_ist.strftime("%Y-%m-%d")
+    date_tag = now_ist.strftime("%Y%m%d")
+
+    history = load_history()
+    donghua_history = history.setdefault(DONGHUA_HISTORY_KEY, {})
+    if not isinstance(donghua_history, dict):
+        donghua_history = {}
+        history[DONGHUA_HISTORY_KEY] = donghua_history
+
+    shorts_map = history.setdefault(SHORTS_HISTORY_KEY, {})
+    if not isinstance(shorts_map, dict):
+        shorts_map = {}
+        history[SHORTS_HISTORY_KEY] = shorts_map
+    today_shorts = shorts_map.setdefault(today_iso, [])
+    if not isinstance(today_shorts, list):
+        today_shorts = []
+        shorts_map[today_iso] = today_shorts
+
+    existing_raw = donghua_history.get(today_iso)
+    if isinstance(existing_raw, list):
+        existing_list = existing_raw
+    elif isinstance(existing_raw, dict):
+        existing_list = [existing_raw]
+    else:
+        existing_list = []
+
+    cn_quota = SHORTS_DAILY_QUOTA.get("cn_donghua", 1)
+    existing_cn_shorts = [e for e in today_shorts if isinstance(e, dict) and e.get("category") == "cn_donghua"]
+    if len(existing_cn_shorts) >= cn_quota or len(existing_list) >= cn_quota:
+        print(f"[Donghua] {today_iso} IST CN quota already met ({max(len(existing_cn_shorts), len(existing_list))}/{cn_quota}). Skipping extra CN Short.")
+        return existing_list[:cn_quota]
 
     page = ((day_num * 2) % 25) + 1  # Rotates through top 50+ famous Donghua daily
-    payload = json.dumps({"query": DONGHUA_QUERY, "variables": {"page": page, "perPage": 2}}).encode("utf-8")
+    payload = json.dumps({"query": DONGHUA_QUERY, "variables": {"page": page, "perPage": 10}}).encode("utf-8")
     req = urllib.request.Request(
         ANILIST_API,
         data=payload,
@@ -125,13 +160,16 @@ def update_daily_donghua(post_to_telegram_fn=None):
     )
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
-            items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
+            raw_items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
     except Exception as e:
         print("Dynamic Donghua fetch error:", e)
         return []
 
+    cn_items = [m for m in raw_items if m.get("countryOfOrigin") == "CN"]
+    fresh_cn = [m for m in cn_items if not is_recently_posted(m.get("id"), history)]
+    items = (fresh_cn or cn_items)[:cn_quota]
     if not items:
-        print("Dynamic Donghua fetch returned 0 items.")
+        print("Dynamic Donghua fetch returned 0 CN items.")
         return []
 
     # Load existing campaigns.json and keep static non-dynamic entries
@@ -141,19 +179,6 @@ def update_daily_donghua(post_to_telegram_fn=None):
         with open(camp_path, "r", encoding="utf-8") as f:
             campaigns = [c for c in json.load(f) if not c.get("dynamicDaily")]
 
-    history = load_history()
-    donghua_history = history.setdefault(DONGHUA_HISTORY_KEY, {})
-    if not isinstance(donghua_history, dict):
-        donghua_history = {}
-        history[DONGHUA_HISTORY_KEY] = donghua_history
-
-    existing_raw = donghua_history.get(today_iso)
-    if isinstance(existing_raw, list):
-        existing_list = existing_raw
-    elif isinstance(existing_raw, dict):
-        existing_list = [existing_raw]
-    else:
-        existing_list = []
     existing_by_id = {e.get("id"): e for e in existing_list if isinstance(e, dict) and e.get("id")}
 
     today_entries = []
@@ -213,6 +238,9 @@ def update_daily_donghua(post_to_telegram_fn=None):
         today_entries.append({
             "id": m["id"],
             "date": today_iso,
+            "date_ist": today_iso,
+            "category": "cn_donghua",
+            "countryOfOrigin": "CN",
             "title": title,
             "genres": genres,
             "score": score,
@@ -233,6 +261,14 @@ def update_daily_donghua(post_to_telegram_fn=None):
 
     if today_entries:
         donghua_history[today_iso] = today_entries
+        existing_short_ids = {
+            (e.get("category"), e.get("id"))
+            for e in today_shorts if isinstance(e, dict)
+        }
+        for entry in today_entries:
+            if ("cn_donghua", entry.get("id")) not in existing_short_ids:
+                today_shorts.append(entry)
+            history[str(entry["id"])] = today_iso
         save_history(history)
 
     with open(camp_path, "w", encoding="utf-8") as f:

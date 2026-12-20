@@ -10,6 +10,11 @@ import textwrap
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
+SHORTS_HISTORY_KEY = "_shorts_posts"
+SHORTS_DAILY_QUOTA = {"jp_anime": 2, "cn_donghua": 1}
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -98,12 +103,47 @@ def save_history(history):
                 dk: dv for dk, dv in v.items()
                 if isinstance(dk, str) and dk >= cutoff and isinstance(dv, (dict, list))
             }
+        elif k == SHORTS_HISTORY_KEY and isinstance(v, dict):
+            pruned[k] = {
+                dk: dv for dk, dv in v.items()
+                if isinstance(dk, str) and dk >= cutoff and isinstance(dv, list)
+            }
         elif k == "_recent_bgm" and isinstance(v, list):
             pruned[k] = [str(x) for x in v[-3:] if isinstance(x, str)]
         elif isinstance(v, str) and v >= cutoff:
             pruned[k] = v
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(pruned, f, indent=2, ensure_ascii=False)
+
+
+def get_ist_now():
+    return datetime.now(IST)
+
+
+def count_daily_shorts_by_category(history, date_ist):
+    counts = {"jp_anime": 0, "cn_donghua": 0}
+    seen_keys = set()
+    shorts_map = history.get(SHORTS_HISTORY_KEY) or {}
+    entries = shorts_map.get(date_ist) or []
+    if isinstance(entries, list):
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            cat = entry.get("category")
+            if cat in counts:
+                key = (cat, entry.get("id"))
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    counts[cat] += 1
+    donghua_raw = (history.get("_donghua_posts") or {}).get(date_ist)
+    donghua_list = [donghua_raw] if isinstance(donghua_raw, dict) else (donghua_raw if isinstance(donghua_raw, list) else [])
+    for entry in donghua_list:
+        if isinstance(entry, dict):
+            key = ("cn_donghua", entry.get("id"))
+            if key not in seen_keys:
+                seen_keys.add(key)
+                counts["cn_donghua"] += 1
+    return counts
 
 def is_recently_posted(manga_id, history):
     last_date_str = history.get(str(manga_id))
@@ -690,6 +730,180 @@ def generate_sitemap(output_path="sitemap.xml"):
     print(f"Generated {output_path} with {len(urls)} URLs.")
 
 
+JP_ANIME_QUERY = """
+query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
+  Page(page: $page, perPage: $perPage) {
+    media(type: ANIME, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
+      id
+      countryOfOrigin
+      title { english romaji }
+      description(asHtml: false)
+      coverImage { extraLarge large }
+      genres
+      averageScore
+    }
+  }
+}
+"""
+
+
+def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None):
+    if count <= 0:
+        return []
+    exclude_ids = set(exclude_ids or set())
+    day_of_year = get_ist_now().timetuple().tm_yday
+    sources = [
+        ("TRENDING_DESC", (day_of_year % 15) + 1),
+        ("POPULARITY_DESC", (day_of_year % 25) + 1),
+        ("SCORE_DESC", (day_of_year % 20) + 1),
+    ]
+    chosen = []
+    seen = set(exclude_ids)
+    for sort_by, start_page in sources:
+        for offset in range(4):
+            if len(chosen) >= count:
+                break
+            payload = json.dumps({
+                "query": JP_ANIME_QUERY,
+                "variables": {"page": start_page + offset, "perPage": 12, "sort": [sort_by]},
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                ANILIST_API,
+                data=payload,
+                headers={"Content-Type": "application/json", "User-Agent": "KomaVelt-RSS-Bot/1.0"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
+            except Exception as err:
+                print(f"[JP-Shorts] AniList fetch warning ({sort_by}): {err}")
+                continue
+            random.shuffle(items)
+            for item in items:
+                if item.get("countryOfOrigin") != "JP":
+                    continue
+                mid = item.get("id")
+                if mid and mid not in seen and not is_recently_posted(mid, history):
+                    seen.add(mid)
+                    chosen.append(item)
+                    if len(chosen) >= count:
+                        break
+        if len(chosen) >= count:
+            break
+    return chosen
+
+
+def prepare_daily_jp_anime_shorts(history):
+    """Ensure strictly up to 2 JP anime Shorts (countryOfOrigin == JP) are queued per IST day."""
+    now_ist = get_ist_now()
+    today_ist = now_ist.strftime("%Y-%m-%d")
+    date_tag = now_ist.strftime("%Y%m%d")
+
+    shorts_map = history.setdefault(SHORTS_HISTORY_KEY, {})
+    if not isinstance(shorts_map, dict):
+        shorts_map = {}
+        history[SHORTS_HISTORY_KEY] = shorts_map
+    today_list = shorts_map.setdefault(today_ist, [])
+    if not isinstance(today_list, list):
+        today_list = []
+        shorts_map[today_ist] = today_list
+
+    existing_jp = [e for e in today_list if isinstance(e, dict) and e.get("category") == "jp_anime"]
+    quota = SHORTS_DAILY_QUOTA["jp_anime"]
+    remaining = max(0, quota - len(existing_jp))
+    if remaining == 0:
+        print(f"[JP-Shorts] {today_ist} IST quota already met ({len(existing_jp)}/{quota}). Skipping extra JP Shorts.")
+        return existing_jp
+
+    os.makedirs(REELS_DIR, exist_ok=True)
+    exclude_ids = {e.get("id") for e in existing_jp if e.get("id")}
+    items = fetch_jp_anime_for_shorts(history, count=remaining, exclude_ids=exclude_ids)
+    if not items:
+        print(f"[JP-Shorts] No fresh JP anime found for {today_ist} IST.")
+        return existing_jp
+
+    keep_paths = {os.path.abspath(e.get("reel_file", "")) for e in existing_jp if e.get("reel_file")}
+    for m in items:
+        if m.get("countryOfOrigin") != "JP":
+            continue
+        title = sanitize_text((m.get("title") or {}).get("english") or (m.get("title") or {}).get("romaji") or "Top Anime")
+        genres = sanitize_text(", ".join((m.get("genres") or ["Action", "Adventure"])[:3]))
+        score = m.get("averageScore") or 80
+        short_desc = clean_hook_sentence(m.get("description") or "", max_chars=155)
+        raw_img = (m.get("coverImage") or {}).get("extraLarge") or (m.get("coverImage") or {}).get("large") or ""
+        if not raw_img:
+            continue
+
+        reel_filename = f"jp_anime_{m['id']}_{date_tag}.mp4"
+        reel_path = f"{REELS_DIR}/{reel_filename}"
+        tmp_s1 = os.path.join(REELS_DIR, f"tmp_jp_{m['id']}_1.jpg")
+        tmp_s2 = os.path.join(REELS_DIR, f"tmp_jp_{m['id']}_2.jpg")
+        reel_ok = os.path.exists(reel_path) and os.path.getsize(reel_path) > 0
+        if not reel_ok:
+            try:
+                req = urllib.request.Request(raw_img, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    cover = Image.open(io.BytesIO(resp.read())).convert("RGB")
+                build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="ANIME")
+                build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="ANIME")
+                create_reel_video(
+                    tmp_s1,
+                    tmp_s2,
+                    reel_path,
+                    title=title,
+                    genres=genres,
+                    score=score,
+                    synopsis=short_desc,
+                    media_label="ANIME",
+                    history=history,
+                )
+                reel_ok = True
+            except Exception as err:
+                print(f"[JP-Shorts] Reel generation error for {title}: {err}")
+            finally:
+                for tmp_f in (tmp_s1, tmp_s2):
+                    if os.path.exists(tmp_f):
+                        os.remove(tmp_f)
+
+        if not reel_ok:
+            continue
+        keep_paths.add(os.path.abspath(reel_path))
+        history[str(m["id"])] = today_ist
+        today_list.append({
+            "id": m["id"],
+            "date": today_ist,
+            "date_ist": today_ist,
+            "category": "jp_anime",
+            "countryOfOrigin": "JP",
+            "title": title,
+            "genres": genres,
+            "score": score,
+            "synopsis": short_desc,
+            "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+            "watch_url": f"{SITE_URL}?anime={m['id']}&utm_source=social&utm_medium=daily_jp_anime",
+            "hashtags": "#anime #manga #komavelt #shorts",
+            "reel_file": reel_path,
+            "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}",
+            "telegram": False,
+            "instagram": False,
+            "instagram_id": "",
+            "youtube": False,
+            "youtube_id": "",
+        })
+
+    for old_path in glob.glob(os.path.join(REELS_DIR, "jp_anime_*.mp4")):
+        if os.path.abspath(old_path) not in keep_paths:
+            try:
+                os.remove(old_path)
+            except OSError:
+                pass
+
+    save_history(history)
+    jp_total = len([e for e in today_list if isinstance(e, dict) and e.get("category") == "jp_anime"])
+    print(f"[JP-Shorts] {today_ist} IST ready: {jp_total}/{quota} JP anime Short(s).")
+    return [e for e in today_list if isinstance(e, dict) and e.get("category") == "jp_anime"]
+
+
 if __name__ == "__main__":
     import sys
 
@@ -704,6 +918,9 @@ if __name__ == "__main__":
         build_rss(manga_list, history)
         generate_sitemap()
 
-        # Auto-rotate daily Donghua campaigns, generate Donghua reel & post to Telegram
+        # Prepare strictly 2 JP anime Shorts (countryOfOrigin == JP) per IST day
+        prepare_daily_jp_anime_shorts(history)
+
+        # Auto-rotate daily Donghua campaigns, generate strictly 1 CN Donghua Short & post to Telegram
         from dynamic_donghua import update_daily_donghua
         update_daily_donghua(post_to_telegram)
