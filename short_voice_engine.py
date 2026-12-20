@@ -190,16 +190,17 @@ STRICT RULES (master-animated-shorts SKILL.md):
 4. Beat 3 ("turn"): Escalate the hidden twist, power system, or emotional stakes without spoiling the ending.
 5. Beat 4 ("closer"): One crisp, punchy line telling viewers to save this and check the watch order link.
 6. NEVER put bracketed stage directions like [excitedly] inside display_text or spoken_text. Put delivery tone ONLY in speech_metadata.style.
-7. Provide "phonetic_map": phonetic English respellings for "{title}" and any Chinese/Japanese/Korean protagonist names or terms (e.g. "Xian Ni": "Shyen Nee", "Donghua": "Dong-wah").
+7. "display_text" MUST ALWAYS be the FULL verbatim spoken sentence with standard anime/manga spelling and normal numbers (e.g. "In 2008, Takehiko Inoue revealed..."), NEVER a 2-4 word title or heading. If a separate short banner header is needed, put it in a separate optional "headline" field.
+8. Provide "phonetic_map": phonetic English respellings for "{title}" and any Chinese/Japanese/Korean protagonist names or terms (e.g. "Xian Ni": "Shyen Nee", "Donghua": "Dong-wah").
 
 Return ONLY valid JSON:
 {{
   "phonetic_map": {{"Term": "Pho-net-ic"}},
   "beats": [
-    {{"id": "hook", "style": "confident storyteller voice, fast and punchy", "display_text": "..."}},
-    {{"id": "stakes", "style": "warm, conversational, intrigued", "display_text": "..."}},
-    {{"id": "turn", "style": "low, serious voice, building tension", "display_text": "..."}},
-    {{"id": "closer", "style": "crisp, confident, inviting", "display_text": "..."}}
+    {{"id": "hook", "style": "confident storyteller voice, fast and punchy", "display_text": "Full spoken hook sentence..."}},
+    {{"id": "stakes", "style": "warm, conversational, intrigued", "display_text": "Full spoken stakes sentence..."}},
+    {{"id": "turn", "style": "low, serious voice, building tension", "display_text": "Full spoken turn sentence..."}},
+    {{"id": "closer", "style": "crisp, confident, inviting", "display_text": "Full spoken closer sentence..."}}
   ]
 }}"""
 
@@ -224,12 +225,17 @@ Return ONLY valid JSON:
                 dt = _strip_inline_directions(str(b.get("display_text", "")).strip())
                 if not dt:
                     continue
+                sp = _strip_inline_directions(str(b.get("spoken_text") or "").strip())
+                sp = sp if sp else _apply_pronunciation_map(dt, phonetic_map)
+                sp_no_tags = re.sub(r"<[^>]+>", " ", sp).strip()
+                if len(dt.split()) < 0.6 * len(sp_no_tags.split()):
+                    dt = _clean_spoken_for_display(sp)
                 style = str(b.get("style") or "warm, conversational storyteller").strip()
                 beats.append({
                     "id": str(b.get("id") or f"beat_{idx + 1}"),
                     "speech_metadata": {"style": style},
                     "display_text": dt,
-                    "spoken_text": _apply_pronunciation_map(dt, phonetic_map),
+                    "spoken_text": sp,
                 })
             if len(beats) >= 3:
                 return {"title": title, "phonetic_map": phonetic_map, "beats": beats}
@@ -371,11 +377,46 @@ def _clean_caption_word(word: str) -> str:
     return cleaned
 
 
+def _load_audio_16k(audio_path: Path):
+    """Decode audio to 16kHz mono float32 ndarray via ffmpeg, bypassing PyAV 19 metadata_errors."""
+    import numpy as np
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "quiet", "-i", str(audio_path), "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    return np.frombuffer(raw, np.float32).copy()
+
+
+def _clean_spoken_for_display(spoken_text: str) -> str:
+    """Safeguard: strip <short pause>/tags and normalize ALL-CAPS words for caption alignment."""
+    txt = re.sub(r"<[^>]+>", " ", spoken_text or "")
+    tokens = []
+    for tok in txt.split():
+        core = re.sub(r"[^A-Za-z]", "", tok)
+        if len(core) > 2 and core.isupper():
+            tok = tok.lower()
+        tokens.append(tok)
+    return " ".join(tokens).strip()
+
+
+def _ensure_full_display_text(beats: list[dict[str, Any]]) -> None:
+    """Runtime safeguard: never allow display_text to shrink to a 2-4 word heading."""
+    for idx, b in enumerate(beats):
+        dt = str(b.get("display_text") or "").strip()
+        sp = str(b.get("spoken_text") or "").strip()
+        sp_no_tags = re.sub(r"<[^>]+>", " ", sp).strip()
+        if sp_no_tags and len(dt.split()) < 0.6 * len(sp_no_tags.split()):
+            print(f"[VoiceEngine] Beat {idx} display_text too short ({len(dt.split())}w vs {len(sp_no_tags.split())}w); using cleaned spoken_text.")
+            b["display_text"] = _clean_spoken_for_display(sp)
+
+
 def _align_with_faster_whisper(
     voice_wav: Path,
     beats: list[dict[str, Any]],
 ) -> list[dict[str, Any]] | None:
     """Run faster-whisper (small.en) for word timestamps and align back to display_text tokens."""
+    _ensure_full_display_text(beats)
     display_tokens = [
         _clean_caption_word(tok)
         for b in beats
@@ -387,7 +428,15 @@ def _align_with_faster_whisper(
 
     try:
         model = _get_whisper_model()
-        segments, _info = model.transcribe(str(voice_wav), word_timestamps=True, language="en")
+        audio_np = _load_audio_16k(voice_wav)
+        if audio_np.size == 0:
+            return None
+        segments, _info = model.transcribe(
+            audio_np,
+            word_timestamps=True,
+            language="en",
+            initial_prompt=" ".join(display_tokens),
+        )
         recognized: list[tuple[str, float, float]] = []
         for seg in segments:
             for w in seg.words or []:
@@ -429,9 +478,12 @@ def _align_with_faster_whisper(
                     next_start = aligned[j][0]
                     break
                 gap_count += 1
-            step = max(0.08, (next_start - last_end) / gap_count)
-            aligned[idx] = (last_end, min(total_dur, last_end + step))
-            last_end = aligned[idx][1]
+            step = max(0.04, (next_start - last_end) / gap_count)
+            slot_end = min(total_dur, next_start, last_end + step)
+            if slot_end <= last_end:
+                slot_end = min(total_dur, last_end + 0.06)
+            aligned[idx] = (last_end, slot_end)
+            last_end = slot_end
 
         return [
             {"w": tok, "s": round(ts[0], 3), "e": round(max(ts[0] + 0.06, ts[1]), 3)}
@@ -553,6 +605,7 @@ def synthesize_short_voiceover(
         _concat_beats_to_voice(beat_wavs, voice_path)
         duration = _wav_duration(voice_path)
 
+        _ensure_full_display_text(beats)
         words = _align_with_faster_whisper(voice_path, beats)
         align_mode = "faster-whisper"
         if not words:

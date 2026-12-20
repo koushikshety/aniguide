@@ -24,7 +24,7 @@ jobs:
 
       - name: Install dependencies & FFmpeg
         run: |
-          pip install pillow requests google-auth google-auth-oauthlib google-api-python-client google-genai faster-whisper
+          pip install pillow requests google-auth google-auth-oauthlib google-api-python-client google-genai faster-whisper "av<19"
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
 
       - name: Clean old temp files & generate RSS, Pins, and Reels
