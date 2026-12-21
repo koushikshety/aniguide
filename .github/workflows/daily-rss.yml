@@ -1,7 +1,7 @@
 name: Daily KomaVelt Pinterest RSS
 
 on:
-  workflow_dispatch:     # Triggered by cron-job.org at 9:00 AM IST daily
+  workflow_dispatch:     # Triggered exclusively by cron-job.org at 9:00 AM IST exact
 
 concurrency:
   group: daily-rss-update
@@ -13,6 +13,7 @@ permissions:
 jobs:
   update-rss:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -27,11 +28,25 @@ jobs:
           pip install pillow requests google-auth google-auth-oauthlib google-api-python-client google-genai faster-whisper "av<19"
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
 
+      - name: Verify Telegram, Instagram & YouTube tokens
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALERT_CHAT_ID: ${{ secrets.TELEGRAM_ALERT_CHAT_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python verify_tokens.py
+
       - name: Clean old temp files & generate RSS, Pins, and Reels
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
           rm -f reels/tmp_*.jpg reels/tmp_*.wav reels/tmp_*.ass
           python short_voice_engine.py --self-check
@@ -47,7 +62,7 @@ jobs:
           git pull --rebase --autostash origin main
           git push
 
-      - name: Publish daily Donghua reel to YouTube Shorts & Instagram Reels
+      - name: Publish daily Shorts (2 JP Anime + 1 CN Donghua) to YouTube & Instagram
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}

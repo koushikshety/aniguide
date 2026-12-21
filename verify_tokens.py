@@ -2,11 +2,13 @@
 """Read-only token verification script for KomaVelt aniguide repository secrets."""
 import os
 import sys
+import time
 import urllib.parse
 
 import requests
 
 GRAPH_VERSION = "v21.0"
+EXPIRY_WARN_DAYS = 7
 SECRET_ENV_KEYS = (
     "TELEGRAM_BOT_TOKEN",
     "IG_ACCESS_TOKEN",
@@ -15,6 +17,31 @@ SECRET_ENV_KEYS = (
     "YT_CLIENT_SECRET",
     "YT_REFRESH_TOKEN",
 )
+
+
+def send_optional_telegram_alert(message):
+    """Send an alert via TELEGRAM_BOT_TOKEN only if an admin/alert chat ID is configured in env."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = (
+        os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+        or os.getenv("TELEGRAM_ADMIN_CHAT_ID", "").strip()
+        or os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    )
+    if not token or not chat_id:
+        return False
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data={"chat_id": chat_id, "text": _mask_secrets(message)[:3900]},
+            timeout=15,
+        )
+        if resp.ok:
+            print("[Alert] Sent token alert to configured Telegram chat.")
+            return True
+        print(f"[Alert] Warning: Telegram alert failed: {_extract_error(resp)}")
+    except Exception as err:
+        print(f"[Alert] Warning: Telegram alert error: {_mask_secrets(err)}")
+    return False
 
 
 def _mask_secrets(text, mask_values=None):
@@ -82,11 +109,54 @@ def check_telegram():
         return False
 
 
-def check_instagram():
+def _check_instagram_expiry(token, warnings):
+    """Best-effort Meta debug_token expiry check; returns False only if token is explicitly invalid/expired."""
+    try:
+        resp = requests.get(
+            f"https://graph.facebook.com/{GRAPH_VERSION}/debug_token",
+            params={"input_token": token, "access_token": token},
+            timeout=15,
+        )
+        if resp.status_code != 200:
+            return True
+        data = (resp.json() or {}).get("data") or {}
+        if not isinstance(data, dict) or not data:
+            return True
+        if data.get("is_valid") is False:
+            print("[Instagram] FAIL: IG_ACCESS_TOKEN is marked invalid by Meta debug_token. Refresh IG_ACCESS_TOKEN in GitHub Secrets.")
+            return False
+        now_ts = int(time.time())
+        for field in ("expires_at", "data_access_expires_at"):
+            exp = int(data.get(field) or 0)
+            if exp <= 0:
+                continue
+            rem_sec = exp - now_ts
+            if rem_sec <= 0:
+                print(f"[Instagram] FAIL: IG_ACCESS_TOKEN {field} has expired. Refresh IG_ACCESS_TOKEN in GitHub Secrets.")
+                return False
+            rem_days = rem_sec / 86400.0
+            if rem_days <= EXPIRY_WARN_DAYS:
+                msg = (
+                    f"[Instagram] WARNING: IG_ACCESS_TOKEN ({field}) expires in {rem_days:.1f} day(s). "
+                    "Renew and update IG_ACCESS_TOKEN in GitHub Secrets before it breaks publishing."
+                )
+                print(msg)
+                warnings.append(msg)
+    except Exception:
+        pass
+    return True
+
+
+def check_instagram(warnings=None):
+    if warnings is None:
+        warnings = []
     token = os.getenv("IG_ACCESS_TOKEN", "").strip()
     ig_user_id = os.getenv("IG_USER_ID", "").strip()
     if not token or not ig_user_id:
         print("[Instagram] FAIL: Missing IG_ACCESS_TOKEN or IG_USER_ID.")
+        return False
+
+    if not _check_instagram_expiry(token, warnings):
         return False
 
     endpoints = [
@@ -182,15 +252,20 @@ def check_youtube():
 
 
 def main():
+    warnings = []
     results = [
         ("Telegram", check_telegram()),
-        ("Instagram", check_instagram()),
+        ("Instagram", check_instagram(warnings=warnings)),
         ("YouTube", check_youtube()),
     ]
     failed = [name for name, ok in results if not ok]
     if failed:
-        print(f"Token verification failed for: {', '.join(failed)}")
+        msg = f"Token verification failed for: {', '.join(failed)}. Check GitHub Actions logs and refresh expired secrets."
+        print(msg)
+        send_optional_telegram_alert(f"⚠️ KomaVelt aniguide {msg}")
         sys.exit(1)
+    if warnings:
+        send_optional_telegram_alert("⚠️ KomaVelt aniguide token warning:\n" + "\n".join(warnings))
     print("All 6 secrets verified successfully (Telegram, Instagram, YouTube).")
 
 

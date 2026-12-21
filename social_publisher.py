@@ -18,6 +18,7 @@ SHORTS_DAILY_QUOTA = {"jp_anime": 2, "cn_donghua": 1}
 SITE_URL = "https://aniguide.aniguide-hub.workers.dev/"
 DONGHUA_HUB_URL = f"{SITE_URL}donghua-manhua.html"
 RAW_BASE = "https://koushikshety.github.io/aniguide/"
+RAW_GITHUB_REELS_BASE = "https://raw.githubusercontent.com/koushikshety/aniguide/main/reels/"
 TELEGRAM_CHAT_ID = "@KomaVeltDeals"
 TELEGRAM_URL = "https://t.me/KomaVeltDeals"
 INSTAGRAM_HANDLE = "@komavelt_manga_hub"
@@ -194,9 +195,39 @@ def upload_to_youtube(video_path, item):
     return vid
 
 
-def wait_for_public_video(video_url, max_attempts=30, interval_sec=10):
-    """Poll the GitHub Pages .mp4 URL until it returns HTTP 200 so Meta never throws a 400 URL-fetch error."""
-    for attempt in range(1, max_attempts + 1):
+def build_raw_github_video_url(reel_file="", reel_url=""):
+    """Build the immediate raw.githubusercontent.com HTTPS URL for a pushed reel MP4."""
+    raw_name = ""
+    if reel_file:
+        raw_name = os.path.basename(str(reel_file).strip())
+    elif reel_url:
+        raw_name = os.path.basename(str(reel_url).split("?", 1)[0].strip())
+    if not raw_name:
+        return ""
+    return f"{RAW_GITHUB_REELS_BASE}{raw_name}"
+
+
+def _format_meta_error(resp):
+    """Format full Meta Graph API error JSON/subcode for diagnostics."""
+    try:
+        data = resp.json()
+        err = data.get("error") if isinstance(data, dict) else None
+        if isinstance(err, dict):
+            return (
+                f"HTTP {resp.status_code} | code={err.get('code')} "
+                f"subcode={err.get('error_subcode')} | {json.dumps(data, ensure_ascii=False)}"
+            )
+        return f"HTTP {resp.status_code} | {json.dumps(data, ensure_ascii=False)}"
+    except Exception:
+        return f"HTTP {resp.status_code} | {resp.text[:500]}"
+
+
+def wait_for_public_video(video_url, max_wait_sec=90, interval_sec=5):
+    """Poll the public raw HTTPS .mp4 URL with HTTP HEAD up to 90s until HTTP 200 OK."""
+    deadline = time.monotonic() + max_wait_sec
+    attempt = 0
+    while True:
+        attempt += 1
         try:
             resp = requests.head(video_url, allow_redirects=True, timeout=15)
             if resp.status_code == 405:
@@ -210,22 +241,23 @@ def wait_for_public_video(video_url, max_attempts=30, interval_sec=10):
             ctype = (resp.headers.get("Content-Type") or "").lower()
             clen = int(resp.headers.get("Content-Length") or 0)
             if resp.status_code == 200 and "text/html" not in ctype and (clen > 0 or resp.request.method == "GET"):
-                print(f"[Instagram] GitHub Pages URL ready (HTTP 200) on attempt {attempt}/{max_attempts}: {video_url}")
-                time.sleep(5)  # Brief CDN edge propagation buffer before Meta fetches the URL
+                print(f"[Instagram] Raw MP4 URL ready (HTTP 200) on attempt {attempt}: {video_url}")
                 return True
             print(
-                f"[Instagram] Waiting for GitHub Pages URL (attempt {attempt}/{max_attempts}): "
+                f"[Instagram] Waiting for raw MP4 URL (attempt {attempt}): "
                 f"HTTP {resp.status_code} (type={ctype or 'unknown'})"
             )
         except requests.RequestException as err:
-            print(f"[Instagram] URL poll error (attempt {attempt}/{max_attempts}): {err}")
-        if attempt < max_attempts:
-            time.sleep(interval_sec)
-    raise RuntimeError(f"GitHub Pages video URL did not return HTTP 200 after {max_attempts} attempts: {video_url}")
+            print(f"[Instagram] URL poll error (attempt {attempt}): {err}")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(interval_sec, remaining))
+    raise RuntimeError(f"Public MP4 URL did not return HTTP 200 within {max_wait_sec}s: {video_url}")
 
 
 def upload_to_instagram(video_url, item):
-    """Create, poll, and publish an Instagram Reel via Meta Graph API using the public GitHub Pages URL."""
+    """Create, poll (up to 4 min), and publish an Instagram Reel via Meta Graph API."""
     token = os.getenv("IG_ACCESS_TOKEN", "").strip()
     uid = os.getenv("IG_USER_ID", "").strip()
     if not (token and uid):
@@ -234,10 +266,11 @@ def upload_to_instagram(video_url, item):
     if not video_url:
         raise ValueError("Missing public video_url for Instagram Reel upload.")
 
-    wait_for_public_video(video_url)
+    wait_for_public_video(video_url, max_wait_sec=90, interval_sec=5)
 
     caption = build_instagram_caption(item)
     container_resp = None
+    last_err = ""
     for attempt in range(1, 4):
         r = requests.post(
             f"https://graph.facebook.com/{GRAPH_API_VERSION}/{uid}/media",
@@ -253,36 +286,45 @@ def upload_to_instagram(video_url, item):
         if r.ok:
             container_resp = r.json()
             break
-        print(f"[Instagram] Container creation attempt {attempt}/3 failed: HTTP {r.status_code} {r.text[:300]}")
+        last_err = _format_meta_error(r)
+        print(f"[Instagram] Container creation attempt {attempt}/3 failed: {last_err}")
         if attempt < 3:
             time.sleep(10)
     else:
-        r.raise_for_status()
+        raise RuntimeError(f"Instagram container creation failed after 3 attempts: {last_err}")
 
     cid = container_resp["id"]
-    print(f"[Instagram] Container created ({cid}), polling processing status...")
+    print(f"[Instagram] Container created ({cid}), polling processing status (up to 4 min)...")
     time.sleep(5)
 
     last_status = {}
-    for attempt in range(1, 37):
+    poll_deadline = time.monotonic() + 240
+    poll_attempt = 0
+    backoff_sec = 5
+    while True:
+        poll_attempt += 1
         st_resp = requests.get(
             f"https://graph.facebook.com/{GRAPH_API_VERSION}/{cid}",
             timeout=30,
             params={"fields": "status_code,status", "access_token": token},
         )
-        st_resp.raise_for_status()
+        if not st_resp.ok:
+            raise RuntimeError(f"Instagram status poll failed: {_format_meta_error(st_resp)}")
         last_status = st_resp.json()
         code = last_status.get("status_code")
         if code == "FINISHED":
-            print(f"[Instagram] Container {cid} finished processing on poll {attempt}/36.")
+            print(f"[Instagram] Container {cid} finished processing on poll {poll_attempt}.")
             break
         if code in ("ERROR", "EXPIRED"):
-            raise RuntimeError(f"Instagram processing error: {last_status}")
-        time.sleep(10)
-    else:
-        raise RuntimeError(f"Instagram processing timed out: {last_status}")
+            raise RuntimeError(f"Instagram processing error: {json.dumps(last_status, ensure_ascii=False)}")
+        remaining = poll_deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(f"Instagram processing timed out after 4 min: {json.dumps(last_status, ensure_ascii=False)}")
+        time.sleep(min(backoff_sec, remaining))
+        backoff_sec = min(15, backoff_sec + 2)
 
     pub_resp = None
+    last_pub_err = ""
     for attempt in range(1, 4):
         pub = requests.post(
             f"https://graph.facebook.com/{GRAPH_API_VERSION}/{uid}/media_publish",
@@ -292,11 +334,12 @@ def upload_to_instagram(video_url, item):
         if pub.ok:
             pub_resp = pub.json()
             break
-        print(f"[Instagram] Publish attempt {attempt}/3 failed: HTTP {pub.status_code} {pub.text[:300]}")
+        last_pub_err = _format_meta_error(pub)
+        print(f"[Instagram] Publish attempt {attempt}/3 failed: {last_pub_err}")
         if attempt < 3:
-            time.sleep(5)
+            time.sleep(5 * attempt)
     else:
-        pub.raise_for_status()
+        raise RuntimeError(f"Instagram media_publish failed after 3 attempts: {last_pub_err}")
 
     media_id = pub_resp.get("id")
     print(f"[Instagram] Published Reel ({INSTAGRAM_HANDLE}): {pub_resp}")
@@ -438,7 +481,7 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
 
     published_counts = {"jp_anime": 0, "cn_donghua": 0}
     for e in entries:
-        if isinstance(e, dict) and (e.get("youtube") or e.get("instagram")):
+        if isinstance(e, dict) and (e.get("youtube") or e.get("youtube_id") or e.get("instagram") or e.get("instagram_id")):
             cat = e.get("category") or "cn_donghua"
             if cat in published_counts:
                 published_counts[cat] += 1
@@ -484,8 +527,10 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         entry.setdefault("date_ist", today_ist)
         title = entry.get("title", "Unknown")
         reel_file = entry.get("reel_file", "")
-        reel_url = entry.get("reel_url", "")
-        already_started = bool(entry.get("youtube") or entry.get("instagram"))
+        reel_url = build_raw_github_video_url(reel_file, entry.get("reel_url", "")) or entry.get("reel_url", "")
+        yt_done = bool(entry.get("youtube") or entry.get("youtube_id"))
+        ig_done = bool(entry.get("instagram") or entry.get("instagram_id"))
+        already_started = bool(yt_done or ig_done)
         if not already_started and published_counts[cat] >= SHORTS_DAILY_QUOTA[cat]:
             print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: {today_ist} IST quota ({SHORTS_DAILY_QUOTA[cat]}) reached.")
             continue
@@ -495,12 +540,12 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
 
         print(f"[Social] ({idx}/{total}) Processing [{cat}] '{title}' (id={entry.get('id')}, reel={reel_file})")
 
-        if not (entry.get("youtube") and entry.get("instagram")):
+        if not (yt_done and ig_done):
             if not verify_reel_visuals(reel_file, title=title):
                 print(f"[Social] ({idx}/{total}) VisualQA rejected '{title}'; skipping YouTube/Instagram upload.")
                 continue
 
-        if entry.get("youtube"):
+        if yt_done:
             print(f"[YouTube] ({idx}/{total}) Already posted '{title}' for {entry.get('date_ist', today_ist)} (id={entry.get('youtube_id')}), skipping.")
         else:
             try:
@@ -515,7 +560,7 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
             except Exception as err:
                 print(f"[YouTube] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
 
-        if entry.get("instagram"):
+        if ig_done:
             print(f"[Instagram] ({idx}/{total}) Already posted '{title}' for {entry.get('date_ist', today_ist)} (id={entry.get('instagram_id')}), skipping.")
         else:
             try:

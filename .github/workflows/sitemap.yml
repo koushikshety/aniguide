@@ -6,8 +6,12 @@ on:
     paths-ignore:
       - 'sitemap.xml'
       - 'robots.txt'
-  schedule:
-    - cron: '0 0 * * 1' # Also refreshes every Monday
+      - 'rss.xml'
+      - 'pins/**'
+      - 'reels/**'
+      - 'posted_history.json'
+      - 'ads/campaigns.json'
+  workflow_dispatch:
 
 permissions:
   contents: write
