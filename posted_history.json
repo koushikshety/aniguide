@@ -513,10 +513,10 @@
         "reel_file": "reels/jp_anime_20992_20261221.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_20992_20261221.mp4",
         "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18384388930243116",
+        "youtube": true,
+        "youtube_id": "ewFZQX0NtqM"
       }
     ]
   },
