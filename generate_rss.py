@@ -662,6 +662,7 @@ def create_reel_video(
     history=None,
     is_movie=False,
     release_date="",
+    is_upcoming=False,
 ):
     """Render a 1080x1920 30fps reel with 2.6s card swaps, KomaVelt branding, Gemini 3.8 voiceover,
     one-word SKILL.md captions, mood-matched Music/, ffmpeg micro-SFX, and -14 LUFS mastering.
@@ -682,7 +683,7 @@ def create_reel_video(
 
     try:
         voice_info = synthesize_short_voiceover(
-            title=title or "Top Pick",
+            title=format_display_title(title or "Top Pick"),
             genres=genres or "",
             score=score,
             synopsis=synopsis or "",
@@ -691,11 +692,13 @@ def create_reel_video(
             out_ass_path=ass_path,
             is_movie=is_movie,
             release_date=release_date,
+            is_upcoming=is_upcoming,
         )
 
-        # Trim final trailing silence to 0.20s so the ending loops seamlessly back into Frame 1
+        # Keep safe 0.35s trailing pad after last spoken word so final words/captions never clip
         if voice_info and os.path.exists(voice_wav):
-            total_dur = max(12.0, float(voice_info["duration_sec"]) + 0.20)
+            last_word_end = float(voice_info.get("last_word_end") or voice_info["duration_sec"])
+            total_dur = max(12.0, float(voice_info["duration_sec"]), last_word_end + 0.35)
         else:
             total_dur = 12.0
 
@@ -756,7 +759,7 @@ def create_reel_video(
         # Top zone y=130..310 is reserved exclusively for this unified ffmpeg header + top-right K logo.
         script_meta = (voice_info or {}).get("script") or {}
         series_badge = str(script_meta.get("series_badge") or "").strip()
-        series_header = str(script_meta.get("series_header") or title or "").strip()
+        series_header = format_display_title(str(script_meta.get("series_header") or title or "").strip())
         hook_banner = str(script_meta.get("hook_banner") or "").strip()
         bold_font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
         reg_font = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -850,7 +853,7 @@ def create_reel_video(
                 s_in = next_in
                 inputs.extend(["-i", sfx_wav])
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
                     f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
                     f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
@@ -860,7 +863,7 @@ def create_reel_video(
                 )
             else:
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
                     f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
                     f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
@@ -875,13 +878,13 @@ def create_reel_video(
                 s_in = next_in
                 inputs.extend(["-i", sfx_wav])
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{s_in}:a]aformat=channel_layouts=stereo,volume=0.13[sfxnorm];"
                     f"[vnorm][sfxnorm]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.0:LRA=3[a]"
                 )
             else:
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.20,atrim=duration={total_dur},"
+                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},"
                     f"aformat=channel_layouts=stereo[a]"
                 )
         elif bgm:
@@ -1403,23 +1406,78 @@ def _movie_window_bounds(now_ist=None):
     )
 
 
-def format_movie_release_date(media):
-    """Format AniList startDate into 'Releasing Dec 25' or 'December 2026'."""
-    sd = (media or {}).get("startDate") or {}
+_MINOR_TITLE_WORDS = {
+    "a", "an", "and", "as", "at", "but", "by", "for", "if", "in",
+    "nor", "of", "on", "or", "so", "the", "to", "up", "yet",
+}
+
+
+def format_display_title(title):
+    """Apply clean Title Case to lowercase titles (e.g. 'Window between us' -> 'Window Between Us')."""
+    raw = re.sub(r"\s+", " ", (title or "")).strip()
+    if not raw:
+        return ""
+    words = raw.split(" ")
+    out = []
+    for idx, w in enumerate(words):
+        if any(c.isupper() for c in w):
+            out.append(w)
+            continue
+        low = w.lower()
+        if idx == 0 or idx == len(words) - 1 or low not in _MINOR_TITLE_WORDS:
+            out.append(w[:1].upper() + w[1:])
+        else:
+            out.append(low)
+    return " ".join(out)
+
+
+def is_upcoming_movie(media):
+    """Return True if AniList movie has NOT_YET_RELEASED status or a future release date/year."""
+    m_obj = media or {}
+    if str(m_obj.get("status") or "").upper().strip() == "NOT_YET_RELEASED":
+        return True
+    sd = m_obj.get("startDate") or {}
     y, m, d = sd.get("year"), sd.get("month"), sd.get("day")
-    if not y or not m:
-        return "Out This Month"
+    today = get_ist_now().date()
     try:
-        if d:
+        if y and int(y) > today.year:
+            return True
+        if y and m and d:
+            return datetime(int(y), int(m), int(d)).date() > today
+        if y and m:
+            return int(y) == today.year and int(m) > today.month
+    except Exception:
+        pass
+    return False
+
+
+def format_movie_release_date(media):
+    """Format AniList startDate/status into accurate release strings (e.g. '2027 Release', 'Releasing Dec 25')."""
+    m_obj = media or {}
+    status = str(m_obj.get("status") or "").upper().strip()
+    sd = m_obj.get("startDate") or {}
+    y, m, d = sd.get("year"), sd.get("month"), sd.get("day")
+    today = get_ist_now().date()
+    try:
+        if y and m and d:
             dt = datetime(int(y), int(m), int(d)).date()
-            today = get_ist_now().date()
-            if dt > today:
+            if status == "NOT_YET_RELEASED" or dt > today:
+                if int(y) > today.year:
+                    return f"Releasing {dt.strftime('%b %d, %Y')}"
                 return f"Releasing {dt.strftime('%b %d')}"
             return f"Released {dt.strftime('%b %d, %Y')}"
-        dt = datetime(int(y), int(m), 1).date()
-        return dt.strftime("%B %Y")
-    except Exception:
+        if y and m:
+            dt = datetime(int(y), int(m), 1).date()
+            if status == "NOT_YET_RELEASED" or int(y) > today.year or (int(y) == today.year and int(m) > today.month):
+                return f"Releasing {dt.strftime('%B %Y')}"
+            return dt.strftime("%B %Y")
+        if y:
+            return f"{int(y)} Release"
+        if status == "NOT_YET_RELEASED":
+            return "Upcoming Release"
         return "Out This Month"
+    except Exception:
+        return "Upcoming Release" if status == "NOT_YET_RELEASED" else "Out This Month"
 
 
 def fetch_new_releasing_movies(
@@ -1656,6 +1714,7 @@ def prepare_daily_jp_anime_shorts(history):
                     history=history,
                     is_movie=(m.get("format") == "MOVIE"),
                     release_date=format_movie_release_date(m) if (m.get("format") == "MOVIE") else "",
+                    is_upcoming=is_upcoming_movie(m) if (m.get("format") == "MOVIE") else False,
                 )
                 reel_ok = True
             except Exception as err:

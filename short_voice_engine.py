@@ -390,6 +390,7 @@ def generate_short_script(
     media_label: str = "DONGHUA",
     is_movie: bool = False,
     release_date: str = "",
+    is_upcoming: bool = False,
 ) -> dict[str, Any]:
     """Generate a 22-35s (~80-118 words) 5-beat SKILL.md script with banners, series badge, and hooking CTA."""
     global _STICKY_SCRIPT_MODEL
@@ -401,13 +402,22 @@ def generate_short_script(
     default_badge = _default_series_badge(genres, media_label, is_movie=is_movie)
     movie_prompt_block = ""
     if is_movie:
-        kind += f" feature film / movie ({release_date or 'releasing now'})"
-        default_hook = "NEW CN MOVIE" if media_label == "DONGHUA" else "NEW ANIME MOVIE"
-        movie_prompt_block = (
-            f"\nMOVIE PACKAGING ({release_date or 'Out This Month'}):\n"
-            f"- series_badge MUST be \"{default_badge}\", and hook_banner should be \"{default_hook}\" or \"OUT THIS MONTH\".\n"
-            "- Make the hook and stakes feel like a theatrical/streaming movie event, and make Beat 5 (cta) a plot-specific theater-vs-streaming debate.\n"
-        )
+        kind += f" feature film / movie ({release_date or 'upcoming' if is_upcoming else 'releasing now'})"
+        if is_upcoming:
+            ym = re.search(r"\b(20\d{2})\b", release_date or "")
+            default_hook = f"{ym.group(1)} RELEASE" if ym else "UPCOMING MOVIE"
+            movie_prompt_block = (
+                f"\nUPCOMING MOVIE PACKAGING (NOT_YET_RELEASED — {release_date or 'Upcoming Release'}):\n"
+                f"- series_badge MUST be \"{default_badge}\", and hook_banner MUST be \"{default_hook}\" (NEVER \"OUT THIS MONTH\" or imply it is already out today).\n"
+                f"- Mention the upcoming release timing ({release_date or 'upcoming release'}) accurately, and make Beat 5 (cta) an anticipation debate (e.g. 'Are you hyped for this in theaters or waiting for streaming?').\n"
+            )
+        else:
+            default_hook = "NEW CN MOVIE" if media_label == "DONGHUA" else "NEW ANIME MOVIE"
+            movie_prompt_block = (
+                f"\nMOVIE PACKAGING ({release_date or 'Out This Month'}):\n"
+                f"- series_badge MUST be \"{default_badge}\", and hook_banner should be \"{default_hook}\" or \"OUT THIS MONTH\".\n"
+                "- Make the hook and stakes feel like a theatrical/streaming movie event, and make Beat 5 (cta) a plot-specific theater-vs-streaming debate.\n"
+            )
     prompt = f"""Write a 5-beat vertical short narration script for "{title}" ({kind}).
 Genres: {genres or 'Action, Fantasy'}
 AniList Score: {score or 'N/A'}%
@@ -553,15 +563,31 @@ def _write_trimmed_tts_wav(audio_bytes: bytes, out_wav: Path) -> None:
             wf.setframerate(24000)
             wf.writeframes(audio_bytes)
 
-    # Safe silence trim: start_silence=0.04 preserves leading/trailing consonant edges
+    # Trim ONLY leading silence >0.05s (preserve consonant attack) and keep 0.35s tail pad
+    r = subprocess.run(
+        [
+            "ffmpeg", "-i", str(raw_tmp),
+            "-af", "silencedetect=noise=-45dB:d=0.05",
+            "-f", "null", "-",
+        ],
+        capture_output=True, text=True,
+    )
+    starts = [float(x) for x in re.findall(r"silence_start:\s*(\d+(?:\.\d+)?)", r.stderr)]
+    ends = [float(x) for x in re.findall(r"silence_end:\s*(\d+(?:\.\d+)?)", r.stderr)]
+    trim_start = 0.0
+    if starts and ends and starts[0] < 0.05 and ends[0] > 0.05:
+        trim_start = max(0.0, ends[0] - 0.05)
+
+    filters = []
+    if trim_start > 0.0:
+        filters.append(f"atrim=start={trim_start:.3f}")
+        filters.append("asetpts=PTS-STARTPTS")
+    filters.append("apad=pad_dur=0.35")
+
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(raw_tmp),
-            "-af",
-            "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
-            "areverse,"
-            "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
-            "areverse",
+            "-af", ",".join(filters),
             "-ar", str(SAMPLE_RATE), "-ac", "1", str(out_wav),
         ],
         check=True,
@@ -569,6 +595,43 @@ def _write_trimmed_tts_wav(audio_bytes: bytes, out_wav: Path) -> None:
         stderr=subprocess.DEVNULL,
     )
     raw_tmp.unlink(missing_ok=True)
+
+
+def _ensure_tail_pad(wav_path: Path, last_word_end: float, tail_pad: float = 0.35) -> float:
+    """Ensure master voice WAV ends at >= last_word_end + tail_pad so final words never clip."""
+    cur_dur = _wav_duration(wav_path)
+    target_min = last_word_end + tail_pad
+    if cur_dur >= target_min and cur_dur <= last_word_end + 0.70:
+        return cur_dur
+
+    tmp_wav = wav_path.with_suffix(".tailtmp.wav")
+    if cur_dur < target_min:
+        pad_needed = max(0.05, target_min - cur_dur)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(wav_path),
+                "-af", f"apad=pad_dur={pad_needed:.3f}",
+                "-ar", str(SAMPLE_RATE), "-ac", "1", str(tmp_wav),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    else:
+        trim_to = round(target_min, 3)
+        fade_st = max(0.0, trim_to - 0.015)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(wav_path),
+                "-af", f"atrim=start=0:end={trim_to:.3f},asetpts=PTS-STARTPTS,afade=t=out:st={fade_st:.3f}:d=0.015",
+                "-ar", str(SAMPLE_RATE), "-ac", "1", str(tmp_wav),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    tmp_wav.replace(wav_path)
+    return _wav_duration(wav_path)
 
 
 def _extract_audio_bytes(resp: Any, model: str) -> bytes:
@@ -772,9 +835,19 @@ def _get_whisper_model():
 
 
 def _clean_caption_word(word: str) -> str:
-    """Drop outer punctuation/quotes per SKILL.md Section 9 while keeping apostrophes/hyphens."""
-    cleaned = re.sub(r'^["\'“”‘’(\[]+|["\'“”‘’),.!?;:\])]+$', "", word.strip())
+    """Drop outer punctuation/quotes per SKILL.md Section 9 while keeping internal apostrophes."""
+    cleaned = re.sub(r'^["\'“”‘’.,!?;:()\[\]]+|["\'“”‘’.,!?;:()\[\]]+$', "", word.strip())
     return cleaned
+
+
+def tokenize_display_words(text: str) -> list[str]:
+    """Split display_text on whitespace and hyphens/dashes into separate timed caption words."""
+    tokens: list[str] = []
+    for piece in re.split(r"[\s\-—–]+", text or ""):
+        cleaned = _clean_caption_word(piece)
+        if cleaned:
+            tokens.append(cleaned)
+    return tokens
 
 
 def _load_audio_16k(audio_path: Path):
@@ -818,11 +891,10 @@ def _align_with_faster_whisper(
     """Run faster-whisper (small.en) for word timestamps and align back to display_text tokens."""
     _ensure_full_display_text(beats)
     display_tokens = [
-        _clean_caption_word(tok)
+        tok
         for b in beats
-        for tok in b["display_text"].split()
+        for tok in tokenize_display_words(b["display_text"])
     ]
-    display_tokens = [t for t in display_tokens if t]
     if not display_tokens:
         return None
 
@@ -840,9 +912,17 @@ def _align_with_faster_whisper(
         recognized: list[tuple[str, float, float]] = []
         for seg in segments:
             for w in seg.words or []:
-                w_txt = _clean_caption_word(w.word)
-                if w_txt:
-                    recognized.append((w_txt.lower(), float(w.start), float(w.end)))
+                parts = tokenize_display_words(w.word or "")
+                if not parts:
+                    continue
+                ws = float(w.start)
+                we = max(ws + 0.04, float(w.end))
+                if len(parts) == 1:
+                    recognized.append((parts[0].lower(), ws, we))
+                else:
+                    step = (we - ws) / len(parts)
+                    for k, p in enumerate(parts):
+                        recognized.append((p.lower(), ws + k * step, ws + (k + 1) * step))
         if len(recognized) < max(3, int(len(display_tokens) * 0.4)):
             return None
 
@@ -901,8 +981,7 @@ def _align_proportional(beat_wavs: list[tuple[dict[str, Any], Path, float]]) -> 
     words_out: list[dict[str, Any]] = []
     cursor = 0.0
     for idx, (beat, _wav, dur) in enumerate(beat_wavs):
-        tokens = [_clean_caption_word(t) for t in beat["display_text"].split()]
-        tokens = [t for t in tokens if t]
+        tokens = tokenize_display_words(beat["display_text"])
         weights = [max(1, len(re.sub(r"[^A-Za-z0-9']", "", t))) + 1.5 for t in tokens]
         total_w = sum(weights) or 1.0
         t = cursor
@@ -974,6 +1053,7 @@ def synthesize_short_voiceover(
     out_ass_path: str,
     is_movie: bool = False,
     release_date: str = "",
+    is_upcoming: bool = False,
 ) -> dict[str, Any] | None:
     """End-to-end voiceover + word-aligned ASS subtitle generation.
 
@@ -992,6 +1072,7 @@ def synthesize_short_voiceover(
         media_label=media_label,
         is_movie=is_movie,
         release_date=release_date,
+        is_upcoming=is_upcoming,
     )
     beats = script.get("beats") or []
     if not beats:
@@ -1031,12 +1112,16 @@ def synthesize_short_voiceover(
             words = _align_proportional(beat_wavs)
             align_mode = "proportional"
 
+        last_word_end = float(words[-1]["e"]) if words else duration
+        duration = _ensure_tail_pad(voice_path, last_word_end=last_word_end, tail_pad=0.35)
+
         build_ass_subtitles(words, out_ass_path)
         print(
-            f"[VoiceEngine] Synthesized '{title}' ({duration:.2f}s, {len(words)} words, align={align_mode})"
+            f"[VoiceEngine] Synthesized '{title}' ({duration:.2f}s, last_word={last_word_end:.2f}s, {len(words)} words, align={align_mode})"
         )
         return {
             "duration_sec": round(duration, 2),
+            "last_word_end": round(last_word_end, 3),
             "words_count": len(words),
             "align_mode": align_mode,
             "script": script,
