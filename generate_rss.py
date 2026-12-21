@@ -659,6 +659,8 @@ def create_reel_video(
     synopsis="",
     media_label="MANGA",
     history=None,
+    is_movie=False,
+    release_date="",
 ):
     """Render a 1080x1920 30fps reel with 2.6s card swaps, KomaVelt branding, Gemini 3.8 voiceover,
     one-word SKILL.md captions, mood-matched Music/, ffmpeg micro-SFX, and -14 LUFS mastering.
@@ -686,6 +688,8 @@ def create_reel_video(
             media_label=media_label,
             out_voice_wav=voice_wav,
             out_ass_path=ass_path,
+            is_movie=is_movie,
+            release_date=release_date,
         )
 
         # Trim final trailing silence to 0.20s so the ending loops seamlessly back into Frame 1
@@ -1350,6 +1354,30 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
   Page(page: $page, perPage: $perPage) {
     media(type: ANIME, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
       id
+      format
+      status
+      startDate { year month day }
+      countryOfOrigin
+      title { english romaji }
+      synonyms
+      description(asHtml: false)
+      coverImage { extraLarge large }
+      genres
+      averageScore
+    }
+  }
+}
+"""
+
+JP_MOVIE_QUERY = """
+query ($page: Int, $perPage: Int, $country: CountryCode, $gt: FuzzyDateInt, $lt: FuzzyDateInt) {
+  Page(page: $page, perPage: $perPage) {
+    media(type: ANIME, format: MOVIE, countryOfOrigin: $country, startDate_greater: $gt, startDate_lesser: $lt, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) {
+      id
+      format
+      status
+      popularity
+      startDate { year month day }
       countryOfOrigin
       title { english romaji }
       synonyms
@@ -1363,13 +1391,127 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
 """
 
 
+def _movie_window_bounds(now_ist=None):
+    """Return (startDate_greater, startDate_lesser) FuzzyDateInt bounds: [today-14d, today+30d]."""
+    today = (now_ist or get_ist_now()).date()
+    start_dt = today - timedelta(days=14)
+    end_dt = today + timedelta(days=30)
+    return (
+        start_dt.year * 10000 + start_dt.month * 100 + start_dt.day,
+        end_dt.year * 10000 + end_dt.month * 100 + end_dt.day,
+    )
+
+
+def format_movie_release_date(media):
+    """Format AniList startDate into 'Releasing Dec 25' or 'December 2026'."""
+    sd = (media or {}).get("startDate") or {}
+    y, m, d = sd.get("year"), sd.get("month"), sd.get("day")
+    if not y or not m:
+        return "Out This Month"
+    try:
+        if d:
+            dt = datetime(int(y), int(m), int(d)).date()
+            today = get_ist_now().date()
+            if dt > today:
+                return f"Releasing {dt.strftime('%b %d')}"
+            return f"Released {dt.strftime('%b %d, %Y')}"
+        dt = datetime(int(y), int(m), 1).date()
+        return dt.strftime("%B %Y")
+    except Exception:
+        return "Out This Month"
+
+
+def fetch_new_releasing_movies(
+    country_code,
+    blocked_ids=None,
+    blocked_titles=None,
+    now_ist=None,
+    min_popularity=None,
+):
+    """Fetch newly releasing JP/CN anime movies in [today-14d, today+30d] from AniList.
+
+    Respects Retry-After / X-RateLimit-Reset on 429 and filters out 30-day locked IDs/titles.
+    """
+    now_dt = now_ist or get_ist_now()
+    is_sunday = now_dt.weekday() == 6
+    if min_popularity is None:
+        if country_code == "CN":
+            min_pop = 300 if is_sunday else 1500
+        else:
+            min_pop = 1000 if is_sunday else 8000
+    else:
+        min_pop = min_popularity
+
+    start_gt, start_lt = _movie_window_bounds(now_dt)
+    payload = json.dumps({
+        "query": JP_MOVIE_QUERY,
+        "variables": {
+            "page": 1,
+            "perPage": 15,
+            "country": country_code,
+            "gt": start_gt,
+            "lt": start_lt,
+        },
+    }).encode("utf-8")
+
+    raw_media = []
+    for _attempt in range(2):
+        req = urllib.request.Request(
+            ANILIST_API,
+            data=payload,
+            headers={"Content-Type": "application/json", "User-Agent": "KomaVelt-RSS-Bot/1.0"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw_media = (json.loads(resp.read().decode("utf-8")).get("data") or {}).get("Page", {}).get("media") or []
+            break
+        except urllib.error.HTTPError as err:
+            if err.code == 429:
+                retry_after = err.headers.get("Retry-After") or err.headers.get("X-RateLimit-Reset")
+                wait_s = 3.0
+                if retry_after:
+                    try:
+                        val = float(retry_after)
+                        wait_s = max(1.0, min(val - time.time(), 15.0)) if val > 1_000_000_000 else max(1.0, min(val, 15.0))
+                    except ValueError:
+                        pass
+                print(f"[AniList:Movie] 429 rate-limit -> sleeping {wait_s:.1f}s")
+                time.sleep(wait_s)
+                continue
+            print(f"[AniList:Movie] HTTP warning ({country_code}): {err}")
+            break
+        except Exception as err:
+            print(f"[AniList:Movie] Fetch warning ({country_code}): {err}")
+            break
+
+    b_ids = set(blocked_ids or set())
+    b_norms = {normalize_title(t) for t in (blocked_titles or []) if normalize_title(t)}
+    results = []
+    for item in raw_media:
+        if item.get("countryOfOrigin") != country_code or item.get("format") != "MOVIE":
+            continue
+        mid = item.get("id")
+        if mid in b_ids:
+            continue
+        if int(item.get("popularity") or 0) < min_pop:
+            continue
+        if not item.get("description"):
+            continue
+        cand_norms = set(extract_canonical_titles(item))
+        if b_norms and (cand_norms & b_norms):
+            continue
+        results.append(item)
+    return results
+
+
 def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
     if count <= 0:
         return []
     if lock is None:
         lock = build_blocked_lock(history)
     exclude_ids = set(exclude_ids or set())
-    day_of_year = get_ist_now().timetuple().tm_yday
+    now_ist = get_ist_now()
+    day_of_year = now_ist.timetuple().tm_yday
     sources = [
         ("TRENDING_DESC", (day_of_year % 15) + 1),
         ("POPULARITY_DESC", (day_of_year % 25) + 1),
@@ -1377,6 +1519,24 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
     ]
     chosen = []
     seen = set(exclude_ids)
+
+    # Priority Takeover + Sunday Movie Special: up to 1 newly releasing JP movie in [today-14d, today+30d]
+    new_movies = fetch_new_releasing_movies(
+        "JP",
+        blocked_ids=seen | (lock.get("ids") or set()),
+        blocked_titles=lock.get("raw_titles") or [],
+        now_ist=now_ist,
+    )
+    for item in new_movies:
+        mid = item.get("id")
+        if mid and mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
+            seen.add(mid)
+            chosen.append(item)
+            rel_str = format_movie_release_date(item)
+            mode_tag = "Sunday Movie Special" if now_ist.weekday() == 6 else "Breakout New Movie Takeover"
+            print(f"[JP-Shorts] {mode_tag}: {(item.get('title') or {}).get('english') or (item.get('title') or {}).get('romaji')} ({rel_str}, id={mid})")
+            break
+
     for sort_by, start_page in sources:
         for offset in range(6):
             if len(chosen) >= count:
@@ -1493,6 +1653,8 @@ def prepare_daily_jp_anime_shorts(history):
                     synopsis=short_desc,
                     media_label="ANIME",
                     history=history,
+                    is_movie=(m.get("format") == "MOVIE"),
+                    release_date=format_movie_release_date(m) if (m.get("format") == "MOVIE") else "",
                 )
                 reel_ok = True
             except Exception as err:
@@ -1506,9 +1668,11 @@ def prepare_daily_jp_anime_shorts(history):
             continue
         keep_paths.add(os.path.abspath(reel_path))
         history[str(m["id"])] = today_ist
+        is_movie = m.get("format") == "MOVIE"
         today_list.append({
             "id": m["id"],
             "anilist_id": m["id"],
+            "format": m.get("format") or "TV",
             "canonical_titles": extract_canonical_titles(m, extra=title),
             "date": today_ist,
             "date_ist": today_ist,
@@ -1520,7 +1684,7 @@ def prepare_daily_jp_anime_shorts(history):
             "synopsis": short_desc,
             "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
             "watch_url": f"{SITE_URL}?anime={m['id']}&utm_source=social&utm_medium=daily_jp_anime",
-            "hashtags": "#anime #manga #komavelt #shorts",
+            "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts" if is_movie else "#anime #manga #komavelt #shorts",
             "reel_file": reel_path,
             "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}",
             "telegram": False,
@@ -1566,3 +1730,6 @@ if __name__ == "__main__":
         # Auto-rotate daily Donghua campaigns, generate strictly 1 CN Donghua Short & post to Telegram
         from dynamic_donghua import update_daily_donghua
         update_daily_donghua(post_to_telegram)
+
+        from short_voice_engine import log_quota_summary
+        log_quota_summary()

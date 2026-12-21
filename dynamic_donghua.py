@@ -26,6 +26,8 @@ from generate_rss import (
     clean_hook_sentence,
     create_reel_video,
     extract_canonical_titles,
+    fetch_new_releasing_movies,
+    format_movie_release_date,
     is_queued_entry_blocked,
     is_recently_posted,
     load_history,
@@ -46,6 +48,10 @@ query ($page: Int, $perPage: Int) {
   Page(page: $page, perPage: $perPage) {
     media(type: ANIME, countryOfOrigin: "CN", sort: POPULARITY_DESC, isAdult: false) {
       id
+      format
+      status
+      popularity
+      startDate { year month day }
       countryOfOrigin
       title { english romaji }
       synonyms
@@ -110,6 +116,8 @@ def _generate_donghua_reel(item, reel_path, history=None):
             synopsis=short_desc,
             media_label="DONGHUA",
             history=history,
+            is_movie=(item.get("format") == "MOVIE"),
+            release_date=format_movie_release_date(item) if (item.get("format") == "MOVIE") else "",
         )
         print(f"[Donghua] Generated reel: {reel_path}")
         return True
@@ -194,6 +202,24 @@ def update_daily_donghua(post_to_telegram_fn=None):
         e.get("id") for e in (today_shorts + active_existing_list)
         if isinstance(e, dict) and e.get("id")
     } | blocked_cn_ids
+
+    # Priority Takeover + Sunday Movie Special: newly releasing CN movie in [today-14d, today+30d]
+    new_cn_movies = fetch_new_releasing_movies(
+        "CN",
+        blocked_ids=seen_cn | (lock.get("ids") or set()),
+        blocked_titles=lock.get("raw_titles") or [],
+        now_ist=now_ist,
+    )
+    for m in new_cn_movies:
+        mid = m.get("id")
+        if mid and mid not in seen_cn and not is_recently_posted(mid, history, media=m, lock=lock):
+            seen_cn.add(mid)
+            items.append(m)
+            rel_str = format_movie_release_date(m)
+            mode_tag = "Sunday Movie Special" if now_ist.weekday() == 6 else "Breakout New Movie Takeover"
+            print(f"[Donghua] {mode_tag}: {(m.get('title') or {}).get('english') or (m.get('title') or {}).get('romaji')} ({rel_str}, id={mid})")
+            break
+
     for offset in range(10):
         if len(items) >= cn_quota:
             break
@@ -303,9 +329,11 @@ def update_daily_donghua(post_to_telegram_fn=None):
                         if os.path.exists(tmp_img):
                             os.remove(tmp_img)
 
+        is_movie = m.get("format") == "MOVIE"
         today_entries.append({
             "id": m["id"],
             "anilist_id": m["id"],
+            "format": m.get("format") or "ONA",
             "canonical_titles": extract_canonical_titles(m, extra=title),
             "date": today_iso,
             "date_ist": today_iso,
@@ -317,7 +345,7 @@ def update_daily_donghua(post_to_telegram_fn=None):
             "synopsis": short_desc,
             "amazon_url": AMAZON_AFFILIATE_URL,
             "watch_url": WATCH_URL,
-            "hashtags": DONGHUA_HASHTAGS,
+            "hashtags": "#donghua #DonghuaMovie #manhua #anime #komavelt #shorts" if is_movie else DONGHUA_HASHTAGS,
             "reel_file": reel_path if reel_ok else "",
             "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}" if reel_ok else "",
             "telegram": tg_done,

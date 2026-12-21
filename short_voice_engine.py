@@ -31,14 +31,25 @@ from google.genai import types
 TTS_PRIMARY_MODEL = "gemini-3.8-flash-tts"
 TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
 TTS_MODEL_CHAIN = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL)
-SCRIPT_MODEL_CHAIN = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+SCRIPT_MODEL_CHAIN = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 SCRIPT_MODEL = SCRIPT_MODEL_CHAIN[0]
 DEFAULT_VOICE_NAME = os.environ.get("GEMINI_TTS_VOICE", "Puck").strip() or "Puck"
 SAMPLE_RATE = 48000
 HTTP_TIMEOUT_MS = 45000
 _STICKY_TTS_MODEL: str | None = None
+_STICKY_SCRIPT_MODEL: str | None = None
 _EXHAUSTED_MODEL_KEYS: set[tuple[str, int]] = set()
 _BACKOFF_503_SEC = (2.0, 5.0, 10.0)
+_MIN_CALL_INTERVAL_TEXT = 1.5
+TTS_MIN_INTERVAL_PER_KEY_SEC = 22.0
+_LAST_GEMINI_CALL_TS = 0.0
+_LAST_TTS_CALL_BY_KEY: dict[int, float] = {}
+_TTS_RR_IDX = 0
+_QUOTA_STATS: dict[str, Any] = {
+    "script_calls": 0,
+    "tts_calls": 0,
+    "keys_used": set(),
+}
 
 # Base CJK anime, donghua, and manhua pronunciation map (case-insensitive word/phrase)
 CJK_PRONUNCIATION_MAP: dict[str, str] = {
@@ -69,6 +80,12 @@ def get_gemini_keys() -> list[str]:
         val = os.environ.get(env_name, "").strip()
         if val and val not in keys:
             keys.append(val)
+    extra = os.environ.get("GEMINI_API_KEYS", "").strip()
+    if extra:
+        for k in extra.split(","):
+            k = k.strip()
+            if k and k not in keys:
+                keys.append(k)
     return keys
 
 
@@ -78,6 +95,7 @@ def _make_client(api_key: str) -> genai.Client:
         http_options=types.HttpOptions(
             api_version="v1beta",
             timeout=HTTP_TIMEOUT_MS,
+            retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )
 
@@ -87,6 +105,61 @@ def _get_tts_model_order() -> tuple[str, ...]:
     if _STICKY_TTS_MODEL and _STICKY_TTS_MODEL in TTS_MODEL_CHAIN:
         return (_STICKY_TTS_MODEL,) + tuple(m for m in TTS_MODEL_CHAIN if m != _STICKY_TTS_MODEL)
     return TTS_MODEL_CHAIN
+
+
+def _get_script_model_order() -> tuple[str, ...]:
+    """Return script models in priority order, starting with sticky fallback if one already succeeded."""
+    if _STICKY_SCRIPT_MODEL and _STICKY_SCRIPT_MODEL in SCRIPT_MODEL_CHAIN:
+        return (_STICKY_SCRIPT_MODEL,) + tuple(m for m in SCRIPT_MODEL_CHAIN if m != _STICKY_SCRIPT_MODEL)
+    return SCRIPT_MODEL_CHAIN
+
+
+def _pace_gemini_call(is_tts: bool = False, key_idx: int = 1) -> None:
+    global _LAST_GEMINI_CALL_TS
+    now = time.monotonic()
+    if is_tts:
+        last_k = _LAST_TTS_CALL_BY_KEY.get(key_idx, 0.0)
+        elapsed = now - last_k
+        if last_k > 0 and elapsed < TTS_MIN_INTERVAL_PER_KEY_SEC:
+            wait_s = TTS_MIN_INTERVAL_PER_KEY_SEC - elapsed
+            print(f"[TTS] Per-key RPM pacer: key#{key_idx} sleeping {wait_s:.2f}s (22s floor)")
+            time.sleep(wait_s)
+        _LAST_TTS_CALL_BY_KEY[key_idx] = time.monotonic()
+        return
+    elapsed = now - _LAST_GEMINI_CALL_TS
+    if _LAST_GEMINI_CALL_TS > 0 and elapsed < _MIN_CALL_INTERVAL_TEXT:
+        time.sleep(_MIN_CALL_INTERVAL_TEXT - elapsed)
+    _LAST_GEMINI_CALL_TS = time.monotonic()
+
+
+def get_quota_counts() -> dict[str, Any]:
+    return {
+        "script_calls": _QUOTA_STATS["script_calls"],
+        "tts_calls": _QUOTA_STATS["tts_calls"],
+        "keys_used": sorted(_QUOTA_STATS["keys_used"]),
+    }
+
+
+def log_quota_summary(vision_calls: int = 0, vision_keys: list[int] | set[int] | None = None) -> None:
+    keys = sorted(set(_QUOTA_STATS["keys_used"]) | set(vision_keys or set()))
+    print(
+        f"[GeminiQuota] script_calls={_QUOTA_STATS['script_calls']} "
+        f"tts_calls={_QUOTA_STATS['tts_calls']} vision_calls={vision_calls} keys_used={keys}"
+    )
+
+
+def _is_rate_limit(err: Exception) -> bool:
+    low = str(err).lower()
+    return any(tok in low for tok in ("429", "resource_exhausted", "quota", "rate limit", "too many requests"))
+
+
+def _extract_retry_delay_sec(err: Exception) -> float | None:
+    m = re.search(r"retry(?:_?delay| in)?[^0-9]*(\d+(?:\.\d+)?)\s*(s|m|h)\b", str(err).lower())
+    if not m:
+        return None
+    val = float(m.group(1))
+    unit = m.group(2)
+    return val * (3600.0 if unit == "h" else (60.0 if unit == "m" else 1.0))
 
 
 def _build_tts_config(voice_name: str = DEFAULT_VOICE_NAME) -> types.GenerateContentConfig:
@@ -219,12 +292,16 @@ def _normalize_banner_words(text: str, max_words: int = 4, fallback: str = "THE 
     return " ".join(words)
 
 
-def _default_series_badge(genres: str, media_label: str) -> str:
+def _default_series_badge(genres: str, media_label: str, is_movie: bool = False) -> str:
     g = (genres or "").lower()
     if media_label == "DONGHUA":
+        if is_movie:
+            return "NEW CN MOVIE"
         if any(k in g for k in ("dark", "horror", "thriller", "mystery")):
             return "DARK CULTIVATION"
         return "TOP DONGHUA"
+    if is_movie:
+        return "NEW JP MOVIE"
     if any(k in g for k in ("horror", "thriller", "psychological", "mystery")):
         return "DARK ANIME GEM"
     return "HIDDEN ANIME GEM"
@@ -236,6 +313,8 @@ def _fallback_script(
     score: int | None,
     synopsis: str,
     media_label: str,
+    is_movie: bool = False,
+    release_date: str = "",
 ) -> dict[str, Any]:
     """Deterministic SKILL.md-compliant 5-beat fallback script (with hooking CTA) when Gemini text API is unavailable."""
     kind = media_label.lower()
@@ -246,11 +325,22 @@ def _fallback_script(
         clean_syn = f"{title} throws its lead into a brutal {genres or 'fantasy'} world where every mistake is fatal."
 
     score_phrase = f"rated {score} percent by fans" if score else "one of the sharpest hidden gems out right now"
+    if is_movie:
+        rel_phrase = f" ({release_date})" if release_date else ""
+        hook_text = f"{title}{rel_phrase} is the new {kind} movie everyone is talking about."
+        closer_text = f"Save {title} now before spoilers flood your feed."
+        cta_text = "Watching this in theaters or waiting for streaming? Drop your pick — link's in description."
+        hook_banner = "NEW CN MOVIE" if media_label == "DONGHUA" else "NEW ANIME MOVIE"
+    else:
+        hook_text = f"Most viewers skip {title} in the first minute, and miss an unforgettable twist."
+        closer_text = f"Save this now and grab the exact {title} watch order in the link."
+        cta_text = f"Would you survive {title} on Day 1 or quit immediately? Drop your pick — watch order's in description."
+        hook_banner = "STOP SCROLLING NOW"
     raw_beats = [
         {
             "id": "hook",
             "speech_metadata": {"style": "confident storyteller voice, fast and punchy"},
-            "display_text": f"Most viewers skip {title} in the first minute, and miss an unforgettable twist.",
+            "display_text": hook_text,
         },
         {
             "id": "stakes",
@@ -265,12 +355,12 @@ def _fallback_script(
         {
             "id": "closer",
             "speech_metadata": {"style": "crisp, confident, inviting"},
-            "display_text": f"Save this now and grab the exact {title} watch order in the link.",
+            "display_text": closer_text,
         },
         {
             "id": "cta",
             "speech_metadata": {"style": "engaging curious storyteller, warm inviting punch, crisp ending"},
-            "display_text": f"Would you survive {title} on Day 1 or quit immediately? Drop your pick — watch order's in description.",
+            "display_text": cta_text,
         },
     ]
     beats = []
@@ -284,8 +374,8 @@ def _fallback_script(
         })
     return {
         "title": title,
-        "hook_banner": "STOP SCROLLING NOW",
-        "series_badge": _default_series_badge(genres, media_label),
+        "hook_banner": hook_banner,
+        "series_badge": _default_series_badge(genres, media_label, is_movie=is_movie),
         "series_header": title,
         "phonetic_map": {},
         "beats": beats,
@@ -298,18 +388,31 @@ def generate_short_script(
     score: int | None,
     synopsis: str,
     media_label: str = "DONGHUA",
+    is_movie: bool = False,
+    release_date: str = "",
 ) -> dict[str, Any]:
     """Generate a 22-35s (~80-118 words) 5-beat SKILL.md script with banners, series badge, and hooking CTA."""
+    global _STICKY_SCRIPT_MODEL
     keys = get_gemini_keys()
     if not keys:
-        return _fallback_script(title, genres, score, synopsis, media_label)
+        return _fallback_script(title, genres, score, synopsis, media_label, is_movie=is_movie, release_date=release_date)
 
     kind = "donghua (Chinese anime)" if media_label == "DONGHUA" else "manga and anime"
-    default_badge = _default_series_badge(genres, media_label)
+    default_badge = _default_series_badge(genres, media_label, is_movie=is_movie)
+    movie_prompt_block = ""
+    if is_movie:
+        kind += f" feature film / movie ({release_date or 'releasing now'})"
+        default_hook = "NEW CN MOVIE" if media_label == "DONGHUA" else "NEW ANIME MOVIE"
+        movie_prompt_block = (
+            f"\nMOVIE PACKAGING ({release_date or 'Out This Month'}):\n"
+            f"- series_badge MUST be \"{default_badge}\", and hook_banner should be \"{default_hook}\" or \"OUT THIS MONTH\".\n"
+            "- Make the hook and stakes feel like a theatrical/streaming movie event, and make Beat 5 (cta) a plot-specific theater-vs-streaming debate.\n"
+        )
     prompt = f"""Write a 5-beat vertical short narration script for "{title}" ({kind}).
 Genres: {genres or 'Action, Fantasy'}
 AniList Score: {score or 'N/A'}%
 Synopsis: {synopsis or 'N/A'}
+{movie_prompt_block}
 
 STRICT RULES (master-animated-shorts SKILL.md):
 1. Total length: 80 to 118 words (22 to 34 seconds at 215 WPM).
@@ -338,12 +441,15 @@ Return ONLY valid JSON:
   ]
 }}"""
 
-    for model in SCRIPT_MODEL_CHAIN:
+    for model in _get_script_model_order():
         for key_idx, key in enumerate(keys, start=1):
             if (model, key_idx) in _EXHAUSTED_MODEL_KEYS:
                 continue
             for attempt in range(len(_BACKOFF_503_SEC) + 1):
                 try:
+                    _pace_gemini_call(is_tts=False, key_idx=key_idx)
+                    _QUOTA_STATS["script_calls"] += 1
+                    _QUOTA_STATS["keys_used"].add(key_idx)
                     client = _make_client(key)
                     resp = client.models.generate_content(
                         model=model,
@@ -351,8 +457,13 @@ Return ONLY valid JSON:
                         config=types.GenerateContentConfig(
                             response_mime_type="application/json",
                             temperature=0.7,
+                            max_output_tokens=1400,
                         ),
                     )
+                    if model != _STICKY_SCRIPT_MODEL:
+                        _STICKY_SCRIPT_MODEL = model
+                        if model != SCRIPT_MODEL_CHAIN[0]:
+                            print(f"[Script] Sticky text fallback activated: {model}")
                     data = json.loads(resp.text or "{}")
                     raw_beats = data.get("beats") or []
                     if len(raw_beats) < 3:
@@ -394,6 +505,12 @@ Return ONLY valid JSON:
                         _EXHAUSTED_MODEL_KEYS.add((model, key_idx))
                         print(f"[Script] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
                         break
+                    if _is_rate_limit(err):
+                        retry_s = _extract_retry_delay_sec(err)
+                        wait_s = min(retry_s + 0.5, 15.0) if (retry_s is not None and retry_s <= 15.0 and len(keys) == 1) else 1.5
+                        print(f"[Script] key#{key_idx} rate-limited (429) on {model} -> rotating key ({wait_s:.1f}s)")
+                        time.sleep(wait_s)
+                        break
                     if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
                         wait_s = _sleep_503_backoff(attempt)
                         print(f"[Script] {model} key#{key_idx} 503 unavailable -> backing off {wait_s}s")
@@ -401,11 +518,10 @@ Return ONLY valid JSON:
                     if _is_http_or_sdk_error(err):
                         print(f"[Script] {model} key#{key_idx} error: {_format_sdk_error(err)[:160]}")
                     else:
-                        print(f"[VoiceEngine] Script generation error ({model}): {_format_sdk_error(err)}")
-                        print(traceback.format_exc())
+                        print(f"[VoiceEngine] Script generation warning ({model}): {_format_sdk_error(err)[:160]}")
                     break
 
-    return _fallback_script(title, genres, score, synopsis, media_label)
+    return _fallback_script(title, genres, score, synopsis, media_label, is_movie=is_movie, release_date=release_date)
 
 
 def build_multipart_tts_contents(beats: list[dict[str, Any]]) -> list[types.Content]:
@@ -474,7 +590,7 @@ def _synth_tts_multipart(
 
     Returns ("ok", True), ("fallback_400", False), or ("failed", False).
     """
-    global _STICKY_TTS_MODEL
+    global _STICKY_TTS_MODEL, _TTS_RR_IDX
     keys = get_gemini_keys()
     if not keys:
         return ("failed", False)
@@ -485,13 +601,22 @@ def _synth_tts_multipart(
 
     models = _get_tts_model_order()
     tts_config = _build_tts_config(voice_name=voice_name)
+    start_idx = _TTS_RR_IDX % len(keys)
+    if len(keys) > 1:
+        _TTS_RR_IDX = (_TTS_RR_IDX + 1) % len(keys)
 
     for model in models:
-        for key_idx, key in enumerate(keys, start=1):
+        for offset in range(len(keys)):
+            idx0 = (start_idx + offset) % len(keys)
+            key_idx = idx0 + 1
+            key = keys[idx0]
             if (model, key_idx) in _EXHAUSTED_MODEL_KEYS:
                 continue
             for attempt in range(len(_BACKOFF_503_SEC) + 1):
                 try:
+                    _pace_gemini_call(is_tts=True, key_idx=key_idx)
+                    _QUOTA_STATS["tts_calls"] += 1
+                    _QUOTA_STATS["keys_used"].add(key_idx)
                     client = _make_client(key)
                     resp = client.models.generate_content(
                         model=model,
@@ -513,6 +638,12 @@ def _synth_tts_multipart(
                         _EXHAUSTED_MODEL_KEYS.add((model, key_idx))
                         print(f"[TTS] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
                         break
+                    if _is_rate_limit(err):
+                        retry_s = _extract_retry_delay_sec(err)
+                        wait_s = min(retry_s + 0.5, 15.0) if (retry_s is not None and retry_s <= 15.0 and len(keys) == 1) else 1.5
+                        print(f"[TTS] key#{key_idx} rate-limited (429) on {model} -> rotating key ({wait_s:.1f}s)")
+                        time.sleep(wait_s)
+                        break
                     if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
                         wait_s = _sleep_503_backoff(attempt)
                         print(f"[TTS] {model} key#{key_idx} 503 unavailable -> backing off {wait_s}s")
@@ -520,8 +651,7 @@ def _synth_tts_multipart(
                     if _is_http_or_sdk_error(err):
                         print(f"[TTS] {model} key#{key_idx} error: {_format_sdk_error(err)[:160]}")
                     else:
-                        print(f"[VoiceEngine] TTS multipart error ({model}, key #{key_idx}): {_format_sdk_error(err)}")
-                        print(traceback.format_exc())
+                        print(f"[VoiceEngine] TTS multipart warning ({model}, key #{key_idx}): {_format_sdk_error(err)[:160]}")
                     if _is_model_unavailable_error(err):
                         break
                     break
@@ -559,6 +689,9 @@ def _synth_tts_beat(
                 continue
             for attempt in range(len(_BACKOFF_503_SEC) + 1):
                 try:
+                    _pace_gemini_call(is_tts=True, key_idx=key_idx)
+                    _QUOTA_STATS["tts_calls"] += 1
+                    _QUOTA_STATS["keys_used"].add(key_idx)
                     client = _make_client(key)
                     resp = client.models.generate_content(
                         model=model,
@@ -577,6 +710,12 @@ def _synth_tts_beat(
                         _EXHAUSTED_MODEL_KEYS.add((model, key_idx))
                         print(f"[TTS] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
                         break
+                    if _is_rate_limit(err):
+                        retry_s = _extract_retry_delay_sec(err)
+                        wait_s = min(retry_s + 0.5, 15.0) if (retry_s is not None and retry_s <= 15.0 and len(keys) == 1) else 1.5
+                        print(f"[TTS] key#{key_idx} rate-limited (429) on {model} -> rotating key ({wait_s:.1f}s)")
+                        time.sleep(wait_s)
+                        break
                     if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
                         wait_s = _sleep_503_backoff(attempt)
                         print(f"[TTS] {model} key#{key_idx} 503 unavailable -> backing off {wait_s}s")
@@ -584,8 +723,7 @@ def _synth_tts_beat(
                     if _is_http_or_sdk_error(err):
                         print(f"[TTS] {model} key#{key_idx} error: {_format_sdk_error(err)[:160]}")
                     else:
-                        print(f"[VoiceEngine] TTS error ({model}, key #{key_idx}): {_format_sdk_error(err)}")
-                        print(traceback.format_exc())
+                        print(f"[VoiceEngine] TTS warning ({model}, key #{key_idx}): {_format_sdk_error(err)[:160]}")
                     if _is_model_unavailable_error(err):
                         break
                     break
@@ -834,6 +972,8 @@ def synthesize_short_voiceover(
     media_label: str,
     out_voice_wav: str,
     out_ass_path: str,
+    is_movie: bool = False,
+    release_date: str = "",
 ) -> dict[str, Any] | None:
     """End-to-end voiceover + word-aligned ASS subtitle generation.
 
@@ -844,7 +984,15 @@ def synthesize_short_voiceover(
         print("[VoiceEngine] No GEMINI_API_KEY set; falling back to music-only high-motion reel.")
         return None
 
-    script = generate_short_script(title, genres, score, synopsis, media_label=media_label)
+    script = generate_short_script(
+        title,
+        genres,
+        score,
+        synopsis,
+        media_label=media_label,
+        is_movie=is_movie,
+        release_date=release_date,
+    )
     beats = script.get("beats") or []
     if not beats:
         return None

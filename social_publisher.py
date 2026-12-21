@@ -29,9 +29,26 @@ DEFAULT_HASHTAGS = "#donghua #manhua #anime #komavelt #shorts"
 GRAPH_API_VERSION = "v21.0"
 HISTORY_FILE = "posted_history.json"
 DONGHUA_HISTORY_KEY = "_donghua_posts"
-VISION_MODEL_CHAIN = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+VISION_MODEL_CHAIN = ("gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
+_STICKY_VISION_MODEL: str | None = None
 _EXHAUSTED_VISION_KEYS: set[tuple[str, int]] = set()
 _BACKOFF_503_SEC = (2.0, 5.0, 10.0)
+_LAST_VISION_CALL_TS = 0.0
+_VISION_QUOTA_STATS: dict[str, Any] = {"vision_calls": 0, "keys_used": set()}
+
+
+def _pace_vision_call() -> None:
+    global _LAST_VISION_CALL_TS
+    now = time.monotonic()
+    elapsed = now - _LAST_VISION_CALL_TS
+    if _LAST_VISION_CALL_TS > 0 and elapsed < 1.5:
+        time.sleep(1.5 - elapsed)
+    _LAST_VISION_CALL_TS = time.monotonic()
+
+
+def _is_rate_limit(err: Exception) -> bool:
+    low = str(err).lower()
+    return any(tok in low for tok in ("429", "resource_exhausted", "quota", "rate limit", "too many requests"))
 
 
 def _is_daily_quota_429(err: Exception) -> bool:
@@ -111,6 +128,7 @@ def build_youtube_description(item):
     lines = [header]
     if synopsis:
         lines.extend(["", synopsis])
+    tag_line = hashtags if "#shorts" in hashtags.lower() else f"#Shorts {hashtags}"
     lines.extend([
         "",
         f"{'Anime & Manga Hub' if is_jp else 'Donghua & Manhua Watch Hub'}: {watch_url}",
@@ -120,7 +138,7 @@ def build_youtube_description(item):
         "",
         "As an Amazon Associate I earn from qualifying purchases.",
         "",
-        f"#Shorts {hashtags}",
+        tag_line,
     ])
     return "\n".join(lines)[:4900]
 
@@ -129,6 +147,8 @@ def build_youtube_tags(item):
     """Build up to 8 clean YouTube tags from genres and core keywords."""
     is_jp = (item.get("category") or "cn_donghua") == "jp_anime"
     base = ["anime", "manga", "komavelt", "shorts"] if is_jp else ["donghua", "manhua", "anime", "komavelt", "shorts"]
+    if item.get("format") == "MOVIE":
+        base.insert(1, "anime movie" if is_jp else "donghua movie")
     raw_genres = [g.strip().lower() for g in str(item.get("genres") or "").split(",") if g.strip()]
     seen, tags = set(), []
     for tag in base + raw_genres:
@@ -455,17 +475,27 @@ def verify_reel_visuals(video_path, title=""):
             types.Part.from_bytes(data=fb, mime_type="image/jpeg") for fb in frame_bytes
         ]
 
-        for model in VISION_MODEL_CHAIN:
+        global _STICKY_VISION_MODEL
+        vision_models = (
+            (_STICKY_VISION_MODEL,) + tuple(m for m in VISION_MODEL_CHAIN if m != _STICKY_VISION_MODEL)
+            if _STICKY_VISION_MODEL in VISION_MODEL_CHAIN
+            else VISION_MODEL_CHAIN
+        )
+        for model in vision_models:
             for key_idx, key in enumerate(keys, start=1):
                 if (model, key_idx) in _EXHAUSTED_VISION_KEYS:
                     continue
                 for attempt in range(len(_BACKOFF_503_SEC) + 1):
                     try:
+                        _pace_vision_call()
+                        _VISION_QUOTA_STATS["vision_calls"] += 1
+                        _VISION_QUOTA_STATS["keys_used"].add(key_idx)
                         client = genai.Client(
                             api_key=key,
                             http_options=types.HttpOptions(
                                 api_version="v1beta",
                                 timeout=45000,
+                                retry_options=types.HttpRetryOptions(attempts=1),
                             ),
                         )
                         resp = client.models.generate_content(
@@ -474,8 +504,11 @@ def verify_reel_visuals(video_path, title=""):
                             config=types.GenerateContentConfig(
                                 response_mime_type="application/json",
                                 temperature=0.1,
+                                max_output_tokens=300,
                             ),
                         )
+                        if model != _STICKY_VISION_MODEL:
+                            _STICKY_VISION_MODEL = model
                         verdict = json.loads(resp.text or "{}")
                         passed = bool(verdict.get("pass", True))
                         reason = verdict.get("reason", "")
@@ -485,6 +518,10 @@ def verify_reel_visuals(video_path, title=""):
                         if _is_daily_quota_429(err):
                             _EXHAUSTED_VISION_KEYS.add((model, key_idx))
                             print(f"[VisualQA] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
+                            break
+                        if _is_rate_limit(err):
+                            print(f"[VisualQA] key#{key_idx} rate-limited (429) on {model} -> rotating key (1.5s)")
+                            time.sleep(1.5)
                             break
                         if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
                             wait_s = _sleep_503_backoff(attempt)
@@ -629,6 +666,12 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                     save_posted_history(history, history_file)
             except Exception as err:
                 print(f"[Instagram] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
+
+    print(
+        f"[GeminiQuota] script_calls=0 tts_calls=0 "
+        f"vision_calls={_VISION_QUOTA_STATS['vision_calls']} "
+        f"keys_used={sorted(_VISION_QUOTA_STATS['keys_used'])}"
+    )
 
 
 if __name__ == "__main__":
