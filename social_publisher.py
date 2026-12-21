@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Social publishing module for KomaVelt daily Donghua reels (YouTube Shorts & Instagram Reels)."""
+from __future__ import annotations
+
 import json
 import os
 import random
@@ -8,6 +10,7 @@ import subprocess
 import tempfile
 import time
 from datetime import datetime, timezone
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import requests
