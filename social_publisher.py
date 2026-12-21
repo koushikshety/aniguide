@@ -427,7 +427,10 @@ def verify_reel_visuals(video_path, title=""):
             try:
                 client = genai.Client(
                     api_key=key,
-                    http_options=types.HttpOptions(timeout=45000),
+                    http_options=types.HttpOptions(
+                        api_version="v1beta",
+                        timeout=45000,
+                    ),
                 )
                 resp = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
@@ -481,7 +484,9 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
 
     published_counts = {"jp_anime": 0, "cn_donghua": 0}
     for e in entries:
-        if isinstance(e, dict) and (e.get("youtube") or e.get("youtube_id") or e.get("instagram") or e.get("instagram_id")):
+        if not isinstance(e, dict) or e.get("blocked_duplicate"):
+            continue
+        if e.get("youtube") or e.get("youtube_id") or e.get("instagram") or e.get("instagram_id"):
             cat = e.get("category") or "cn_donghua"
             if cat in published_counts:
                 published_counts[cat] += 1
@@ -531,11 +536,17 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         yt_done = bool(entry.get("youtube") or entry.get("youtube_id"))
         ig_done = bool(entry.get("instagram") or entry.get("instagram_id"))
         already_started = bool(yt_done or ig_done)
+        if entry.get("blocked_duplicate"):
+            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: already marked blocked_duplicate.")
+            continue
         if not already_started and published_counts[cat] >= SHORTS_DAILY_QUOTA[cat]:
             print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: {today_ist} IST quota ({SHORTS_DAILY_QUOTA[cat]}) reached.")
             continue
         if not already_started and _matches_yt_lock(entry):
-            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: matched 30-day YouTube upload lock.")
+            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: matched 30-day YouTube upload lock (excluded from quota).")
+            entry["blocked_duplicate"] = True
+            entry["blocked_reason"] = "youtube_30d_lock"
+            save_posted_history(history, history_file)
             continue
 
         print(f"[Social] ({idx}/{total}) Processing [{cat}] '{title}' (id={entry.get('id')}, reel={reel_file})")

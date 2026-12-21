@@ -28,8 +28,7 @@ from google.genai import types
 
 TTS_PRIMARY_MODEL = "gemini-3.8-flash-tts"
 TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
-TTS_EMERGENCY_MODEL = "gemini-2.5-flash-preview-tts"
-TTS_MODEL_CHAIN = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL, TTS_EMERGENCY_MODEL)
+TTS_MODEL_CHAIN = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL)
 SCRIPT_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_VOICE_NAME = os.environ.get("GEMINI_TTS_VOICE", "Puck").strip() or "Puck"
 SAMPLE_RATE = 48000
@@ -71,7 +70,10 @@ def get_gemini_keys() -> list[str]:
 def _make_client(api_key: str) -> genai.Client:
     return genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=HTTP_TIMEOUT_MS),
+        http_options=types.HttpOptions(
+            api_version="v1beta",
+            timeout=HTTP_TIMEOUT_MS,
+        ),
     )
 
 
@@ -356,7 +358,12 @@ def _synth_tts_beat(
     if not clean_spoken:
         return False
 
-    prompt = f"Speak in this style: {style}\n\n{clean_spoken}" if style else clean_spoken
+    part = (
+        types.Part(text=clean_spoken, speech_metadata=types.SpeechMetadata(style=style))
+        if style
+        else types.Part(text=clean_spoken)
+    )
+    contents = [types.Content(role="user", parts=[part])]
     models = _get_tts_model_order()
     tts_config = _build_tts_config(voice_name=voice_name)
 
@@ -366,7 +373,7 @@ def _synth_tts_beat(
                 client = _make_client(key)
                 resp = client.models.generate_content(
                     model=model,
-                    contents=prompt,
+                    contents=contents,
                     config=tts_config,
                 )
                 audio_bytes = None
@@ -726,6 +733,11 @@ def self_check_tts_schema() -> dict[str, Any]:
     if not voice_cfg.get("voice_name"):
         raise AssertionError(f"Missing voice_name in TTS speech_config: {dumped}")
 
+    dummy_client = _make_client("self_check_dummy")
+    api_version = getattr(getattr(getattr(dummy_client, "_api_client", None), "_http_options", None), "api_version", None)
+    if api_version != "v1beta":
+        raise AssertionError(f"Expected google-genai api_version='v1beta', got {api_version!r}")
+
     keys = get_gemini_keys()
     av_ver = None
     try:
@@ -750,6 +762,7 @@ def self_check_tts_schema() -> dict[str, Any]:
 
     report = {
         "sdk_schema_ok": True,
+        "api_version": api_version,
         "tts_models": list(_get_tts_model_order()),
         "voice_name": DEFAULT_VOICE_NAME,
         "gemini_keys_count": len(keys),

@@ -25,6 +25,7 @@ from generate_rss import (
     clean_hook_sentence,
     create_reel_video,
     extract_canonical_titles,
+    is_queued_entry_blocked,
     is_recently_posted,
     load_history,
     sanitize_text,
@@ -148,16 +149,49 @@ def update_daily_donghua(post_to_telegram_fn=None):
     else:
         existing_list = []
 
-    cn_quota = SHORTS_DAILY_QUOTA.get("cn_donghua", 1)
-    existing_cn_shorts = [e for e in today_shorts if isinstance(e, dict) and e.get("category") == "cn_donghua"]
-    if len(existing_cn_shorts) >= cn_quota or len(existing_list) >= cn_quota:
-        print(f"[Donghua] {today_iso} IST CN quota already met ({max(len(existing_cn_shorts), len(existing_list))}/{cn_quota}). Skipping extra CN Short.")
-        return existing_list[:cn_quota]
-
     lock = build_blocked_lock(history)
+    blocked_cn_ids = set()
+    pruned_today_shorts = []
+    pruned_cn = False
+    for e in today_shorts:
+        if isinstance(e, dict) and e.get("category") == "cn_donghua" and is_queued_entry_blocked(e, history, today_iso, lock=lock):
+            if e.get("id"):
+                blocked_cn_ids.add(e.get("id"))
+            print(f"[Donghua] Pruning blocked-duplicate queued entry '{e.get('title')}' (id={e.get('id')}) from {today_iso} IST slot.")
+            pruned_cn = True
+            continue
+        pruned_today_shorts.append(e)
+    if pruned_cn:
+        today_shorts[:] = pruned_today_shorts
+
+    active_existing_list = []
+    for e in existing_list:
+        if isinstance(e, dict) and is_queued_entry_blocked(e, history, today_iso, lock=lock):
+            if e.get("id"):
+                blocked_cn_ids.add(e.get("id"))
+            pruned_cn = True
+            continue
+        if isinstance(e, dict):
+            active_existing_list.append(e)
+    if pruned_cn:
+        donghua_history[today_iso] = active_existing_list
+        save_history(history)
+
+    cn_quota = SHORTS_DAILY_QUOTA.get("cn_donghua", 1)
+    existing_cn_shorts = [
+        e for e in today_shorts
+        if isinstance(e, dict) and e.get("category") == "cn_donghua"
+    ]
+    if len(existing_cn_shorts) >= cn_quota or len(active_existing_list) >= cn_quota:
+        print(f"[Donghua] {today_iso} IST CN quota already met ({max(len(existing_cn_shorts), len(active_existing_list))}/{cn_quota}). Skipping extra CN Short.")
+        return active_existing_list[:cn_quota]
+
     start_page = ((day_num * 2) % 25) + 1  # Rotates through top 50+ famous Donghua daily
     items = []
-    seen_cn = set()
+    seen_cn = {
+        e.get("id") for e in (today_shorts + active_existing_list)
+        if isinstance(e, dict) and e.get("id")
+    } | blocked_cn_ids
     for offset in range(10):
         if len(items) >= cn_quota:
             break

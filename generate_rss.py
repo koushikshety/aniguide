@@ -121,14 +121,89 @@ def get_ist_now():
     return datetime.now(IST)
 
 
-def count_daily_shorts_by_category(history, date_ist):
+def _entry_is_published(entry):
+    if not isinstance(entry, dict):
+        return False
+    return bool(
+        entry.get("youtube")
+        or entry.get("youtube_id")
+        or entry.get("instagram")
+        or entry.get("instagram_id")
+    )
+
+
+def is_queued_entry_blocked(entry, history, date_ist, lock=None):
+    """True when an unpublished queued Short is blocked by flag or active 30-day AniList/YouTube lock."""
+    if not isinstance(entry, dict):
+        return True
+    if entry.get("blocked_duplicate"):
+        return True
+    if _entry_is_published(entry):
+        return False
+
+    # Check YouTube 30-day upload titles
+    yt_titles = (lock or {}).get("yt_titles") or set()
+    aliases = []
+    norm_t = normalize_title(entry.get("title"))
+    if norm_t:
+        aliases.append(norm_t)
+    for ct in entry.get("canonical_titles") or []:
+        norm_ct = normalize_title(ct)
+        if norm_ct and norm_ct not in aliases:
+            aliases.append(norm_ct)
+
+    for alias in aliases:
+        if alias in yt_titles:
+            return True
+        if len(alias) >= 5:
+            pat = re.compile(rf"\b{re.escape(alias)}\b")
+            if any(pat.search(yt_t) for yt_t in yt_titles):
+                return True
+
+    # Check prior-day (< date_ist) 30-day AniList IDs and titles in posted_history.json
+    try:
+        ref_day = datetime.strptime(date_ist, "%Y-%m-%d").date()
+    except Exception:
+        ref_day = get_ist_now().date()
+    cutoff_date = (ref_day - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
+
+    eid = entry.get("anilist_id") or entry.get("id")
+    if eid is not None:
+        prev_date = (history or {}).get(str(eid))
+        if isinstance(prev_date, str) and cutoff_date <= prev_date < date_ist:
+            return True
+
+    for map_key in (SHORTS_HISTORY_KEY, "_donghua_posts"):
+        pmap = (history or {}).get(map_key) or {}
+        if not isinstance(pmap, dict):
+            continue
+        for d_str, items in pmap.items():
+            if not isinstance(d_str, str) or d_str >= date_ist or d_str < cutoff_date:
+                continue
+            elist = [items] if isinstance(items, dict) else (items if isinstance(items, list) else [])
+            for prev in elist:
+                if not isinstance(prev, dict) or prev.get("blocked_duplicate"):
+                    continue
+                prev_id = prev.get("anilist_id") or prev.get("id")
+                if eid is not None and prev_id is not None and str(eid) == str(prev_id):
+                    return True
+                prev_aliases = {normalize_title(prev.get("title"))} | {
+                    normalize_title(ct) for ct in (prev.get("canonical_titles") or [])
+                }
+                prev_aliases.discard("")
+                if any(a in prev_aliases for a in aliases):
+                    return True
+    return False
+
+
+def count_daily_shorts_by_category(history, date_ist, lock=None):
     counts = {"jp_anime": 0, "cn_donghua": 0}
     seen_keys = set()
     shorts_map = history.get(SHORTS_HISTORY_KEY) or {}
     entries = shorts_map.get(date_ist) or []
     if isinstance(entries, list):
         for entry in entries:
-            if not isinstance(entry, dict):
+            if not isinstance(entry, dict) or is_queued_entry_blocked(entry, history, date_ist, lock=lock):
                 continue
             cat = entry.get("category")
             if cat in counts:
@@ -139,7 +214,7 @@ def count_daily_shorts_by_category(history, date_ist):
     donghua_raw = (history.get("_donghua_posts") or {}).get(date_ist)
     donghua_list = [donghua_raw] if isinstance(donghua_raw, dict) else (donghua_raw if isinstance(donghua_raw, list) else [])
     for entry in donghua_list:
-        if isinstance(entry, dict):
+        if isinstance(entry, dict) and not is_queued_entry_blocked(entry, history, date_ist, lock=lock):
             key = ("cn_donghua", entry.get("id"))
             if key not in seen_keys:
                 seen_keys.add(key)
@@ -1188,7 +1263,26 @@ def prepare_daily_jp_anime_shorts(history):
         today_list = []
         shorts_map[today_ist] = today_list
 
-    existing_jp = [e for e in today_list if isinstance(e, dict) and e.get("category") == "jp_anime"]
+    lock = build_blocked_lock(history)
+    blocked_jp_ids = set()
+    pruned_today_list = []
+    pruned_any = False
+    for e in today_list:
+        if isinstance(e, dict) and e.get("category") == "jp_anime" and is_queued_entry_blocked(e, history, today_ist, lock=lock):
+            if e.get("id"):
+                blocked_jp_ids.add(e.get("id"))
+            print(f"[JP-Shorts] Pruning blocked-duplicate queued entry '{e.get('title')}' (id={e.get('id')}) from {today_ist} IST slot.")
+            pruned_any = True
+            continue
+        pruned_today_list.append(e)
+    if pruned_any:
+        today_list[:] = pruned_today_list
+        save_history(history)
+
+    existing_jp = [
+        e for e in today_list
+        if isinstance(e, dict) and e.get("category") == "jp_anime"
+    ]
     quota = SHORTS_DAILY_QUOTA["jp_anime"]
     remaining = max(0, quota - len(existing_jp))
     if remaining == 0:
@@ -1196,8 +1290,7 @@ def prepare_daily_jp_anime_shorts(history):
         return existing_jp
 
     os.makedirs(REELS_DIR, exist_ok=True)
-    exclude_ids = {e.get("id") for e in existing_jp if e.get("id")}
-    lock = build_blocked_lock(history)
+    exclude_ids = {e.get("id") for e in existing_jp if e.get("id")} | blocked_jp_ids
     items = fetch_jp_anime_for_shorts(history, count=remaining, exclude_ids=exclude_ids, lock=lock)
     if not items:
         print(f"[JP-Shorts] No fresh JP anime found for {today_ist} IST.")
@@ -1282,9 +1375,12 @@ def prepare_daily_jp_anime_shorts(history):
                 pass
 
     save_history(history)
-    jp_total = len([e for e in today_list if isinstance(e, dict) and e.get("category") == "jp_anime"])
-    print(f"[JP-Shorts] {today_ist} IST ready: {jp_total}/{quota} JP anime Short(s).")
-    return [e for e in today_list if isinstance(e, dict) and e.get("category") == "jp_anime"]
+    active_jp = [
+        e for e in today_list
+        if isinstance(e, dict) and e.get("category") == "jp_anime" and not e.get("blocked_duplicate")
+    ]
+    print(f"[JP-Shorts] {today_ist} IST ready: {len(active_jp)}/{quota} JP anime Short(s).")
+    return active_jp
 
 
 if __name__ == "__main__":
