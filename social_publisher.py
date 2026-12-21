@@ -368,11 +368,12 @@ def verify_reel_visuals(video_path, title=""):
 
         prompt = (
             f"Inspect Frame 1, mid frame, and end frame from an anime/donghua vertical Short for '{title}'. "
-            "Verify ALL FOUR rules:\n"
-            "1. Zero rival platform icons (NO Instagram camera icon, NO TikTok icon).\n"
-            "2. Zero goofy/cartoon/dancing stock characters.\n"
-            "3. Zero solid black or corrupted/blank frames.\n"
-            "4. Zero overlap between 1-word captions, top header/series badge, top-right K logo, and drifting @KomaVeltMangaHub watermark.\n"
+            "REJECT (return pass=false) if ANY of the following appear:\n"
+            "1. Overlapping or colliding header text (e.g. two titles or pills stacked/merged together).\n"
+            "2. Low-contrast white-on-white or unreadable text boxes.\n"
+            "3. Baked-in rival platform handles or icons (e.g. 'IG:', Instagram camera icon, TikTok icon).\n"
+            "4. Goofy/cartoon/dancing stock art instead of official anime/donghua artwork.\n"
+            "5. Solid black, corrupted, or blank frames, or overlap between 1-word captions, top header/series badge, top-right K logo, and drifting @KomaVeltMangaHub watermark.\n"
             'Return ONLY valid JSON: {"pass": true/false, "reason": "short summary"}'
         )
         contents = [prompt] + [

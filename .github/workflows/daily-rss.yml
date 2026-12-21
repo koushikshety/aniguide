@@ -34,6 +34,7 @@ jobs:
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
         run: |
           rm -f reels/tmp_*.jpg reels/tmp_*.wav reels/tmp_*.ass
+          python short_voice_engine.py --self-check
           python generate_rss.py
 
       - name: Commit and push rss.xml, sitemap.xml, pins, and reels

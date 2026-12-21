@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import tempfile
+import traceback
 import wave
 from pathlib import Path
 from typing import Any
@@ -27,10 +28,13 @@ from google.genai import types
 
 TTS_PRIMARY_MODEL = "gemini-3.8-flash-tts"
 TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
+TTS_EMERGENCY_MODEL = "gemini-2.5-flash-preview-tts"
+TTS_MODEL_CHAIN = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL, TTS_EMERGENCY_MODEL)
 SCRIPT_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_VOICE_NAME = os.environ.get("GEMINI_TTS_VOICE", "Puck").strip() or "Puck"
 SAMPLE_RATE = 48000
 HTTP_TIMEOUT_MS = 45000
+_STICKY_TTS_MODEL: str | None = None
 
 # Base CJK anime, donghua, and manhua pronunciation map (case-insensitive word/phrase)
 CJK_PRONUNCIATION_MAP: dict[str, str] = {
@@ -69,6 +73,45 @@ def _make_client(api_key: str) -> genai.Client:
         api_key=api_key,
         http_options=types.HttpOptions(timeout=HTTP_TIMEOUT_MS),
     )
+
+
+def _get_tts_model_order() -> tuple[str, ...]:
+    """Return TTS models in priority order, starting with sticky fallback if one already succeeded."""
+    if _STICKY_TTS_MODEL and _STICKY_TTS_MODEL in TTS_MODEL_CHAIN:
+        return (_STICKY_TTS_MODEL,) + tuple(m for m in TTS_MODEL_CHAIN if m != _STICKY_TTS_MODEL)
+    return TTS_MODEL_CHAIN
+
+
+def _build_tts_config(voice_name: str = DEFAULT_VOICE_NAME) -> types.GenerateContentConfig:
+    """Build exact valid google-genai SDK TTS GenerateContentConfig."""
+    return types.GenerateContentConfig(
+        response_modalities=["AUDIO"],
+        speech_config=types.SpeechConfig(
+            voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                    voice_name=voice_name
+                )
+            )
+        ),
+    )
+
+
+def _format_sdk_error(err: Exception) -> str:
+    """Extract HTTP status, code, and details from google-genai SDK exceptions."""
+    parts = [f"{type(err).__name__}: {err}"]
+    for attr in ("status_code", "code", "status", "details", "message"):
+        val = getattr(err, attr, None)
+        if val is not None and str(val) not in str(err):
+            parts.append(f"{attr}={val}")
+    return " | ".join(parts)
+
+
+def _is_model_unavailable_error(err: Exception) -> bool:
+    """True when the error is model-level (404/not found/unsupported) rather than key/transient."""
+    if isinstance(err, TypeError):
+        return True
+    msg = str(err).lower()
+    return any(tok in msg for tok in ("404", "not found", "not_found", "is not supported", "does not exist"))
 
 
 def _is_transient_error(exc: Exception) -> bool:
@@ -289,7 +332,8 @@ Return ONLY valid JSON:
                     "beats": beats,
                 }
         except Exception as err:
-            print(f"[VoiceEngine] Script generation error ({SCRIPT_MODEL}): {err}")
+            print(f"[VoiceEngine] Script generation error ({SCRIPT_MODEL}): {_format_sdk_error(err)}")
+            print(traceback.format_exc())
             if not _is_transient_error(err):
                 break
 
@@ -302,7 +346,8 @@ def _synth_tts_beat(
     out_wav: Path,
     voice_name: str = DEFAULT_VOICE_NAME,
 ) -> bool:
-    """Synthesize one beat via Gemini 3.8 Studio TTS and trim silences safely without clipping consonants."""
+    """Synthesize one beat via Gemini 3.8 Studio TTS (with sticky fallback) and trim silences safely."""
+    global _STICKY_TTS_MODEL
     keys = get_gemini_keys()
     if not keys:
         return False
@@ -312,25 +357,17 @@ def _synth_tts_beat(
         return False
 
     prompt = f"Speak in this style: {style}\n\n{clean_spoken}" if style else clean_spoken
-    models = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL)
+    models = _get_tts_model_order()
+    tts_config = _build_tts_config(voice_name=voice_name)
 
     for model in models:
-        for key in keys:
+        for key_idx, key in enumerate(keys, start=1):
             try:
                 client = _make_client(key)
                 resp = client.models.generate_content(
                     model=model,
                     contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_modalities=["AUDIO"],
-                        speech_config=types.SpeechConfig(
-                            voice_config=types.VoiceConfig(
-                                prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                                    voice_name=voice_name
-                                )
-                            )
-                        ),
-                    ),
+                    config=tts_config,
                 )
                 audio_bytes = None
                 for cand in resp.candidates or []:
@@ -371,10 +408,15 @@ def _synth_tts_beat(
                     stderr=subprocess.DEVNULL,
                 )
                 raw_tmp.unlink(missing_ok=True)
+                if model != _STICKY_TTS_MODEL:
+                    _STICKY_TTS_MODEL = model
+                    if model != TTS_PRIMARY_MODEL:
+                        print(f"[VoiceEngine] Sticky TTS fallback activated: {model}")
                 return True
             except Exception as err:
-                print(f"[VoiceEngine] TTS error ({model}): {err}")
-                if not _is_transient_error(err):
+                print(f"[VoiceEngine] TTS error ({model}, key #{key_idx}): {_format_sdk_error(err)}")
+                print(traceback.format_exc())
+                if _is_model_unavailable_error(err):
                     break
     return False
 
@@ -541,6 +583,7 @@ def _align_with_faster_whisper(
         ]
     except Exception as err:
         print(f"[VoiceEngine] faster-whisper alignment fallback: {err}")
+        print(traceback.format_exc())
         return None
 
 
@@ -671,3 +714,56 @@ def synthesize_short_voiceover(
             "align_mode": align_mode,
             "script": script,
         }
+
+
+def self_check_tts_schema() -> dict[str, Any]:
+    """Dry-run schema & dependency self-check for google-genai TTS, faster-whisper, av<19, and ffmpeg."""
+    cfg = _build_tts_config(DEFAULT_VOICE_NAME)
+    dumped = cfg.model_dump(exclude_none=True)
+    if dumped.get("response_modalities") != ["AUDIO"]:
+        raise AssertionError(f"Invalid response_modalities in TTS config: {dumped}")
+    voice_cfg = ((dumped.get("speech_config") or {}).get("voice_config") or {}).get("prebuilt_voice_config") or {}
+    if not voice_cfg.get("voice_name"):
+        raise AssertionError(f"Missing voice_name in TTS speech_config: {dumped}")
+
+    keys = get_gemini_keys()
+    av_ver = None
+    try:
+        import av  # type: ignore
+        av_ver = getattr(av, "__version__", "unknown")
+    except Exception as err:
+        av_ver = f"unavailable ({err})"
+
+    fw_ok = False
+    try:
+        import faster_whisper  # noqa: F401
+        fw_ok = True
+    except Exception:
+        fw_ok = False
+
+    ffmpeg_ok = False
+    try:
+        res = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=10)
+        ffmpeg_ok = res.returncode == 0
+    except Exception:
+        ffmpeg_ok = False
+
+    report = {
+        "sdk_schema_ok": True,
+        "tts_models": list(_get_tts_model_order()),
+        "voice_name": DEFAULT_VOICE_NAME,
+        "gemini_keys_count": len(keys),
+        "faster_whisper_installed": fw_ok,
+        "av_version": av_ver,
+        "ffmpeg_available": ffmpeg_ok,
+        "config": dumped,
+    }
+    print(f"[VoiceEngine] Self-check OK: {json.dumps(report)}")
+    return report
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--self-check" in sys.argv:
+        self_check_tts_schema()

@@ -349,10 +349,18 @@ MOOD_BGM_POOLS = {
 
 
 def _classify_bgm_mood(genres=""):
-    g = (genres or "").lower()
-    if any(k in g for k in ("dark", "thriller", "horror", "mystery", "psychological", "seinen")):
+    if isinstance(genres, (list, tuple)):
+        g = ", ".join(str(x) for x in genres).lower()
+    else:
+        g = str(genres or "").lower()
+    # Priority 1: dark
+    if any(k in g for k in ("horror", "thriller", "psychological", "mystery", "dark fantasy", "supernatural", "seinen", "dark")):
         return "dark"
-    if any(k in g for k in ("slice of life", "romance", "comedy", "drama", "music")):
+    # Priority 2: epic
+    if any(k in g for k in ("action", "adventure", "fantasy", "cultivation", "shonen", "sci-fi", "mecha", "martial arts")):
+        return "epic"
+    # Priority 3: chill (only if neither dark nor epic matched)
+    if any(k in g for k in ("slice of life", "romance", "comedy", "music", "iyashikei", "drama")):
         return "chill"
     return "epic"
 
@@ -402,16 +410,16 @@ def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANG
     draw = ImageDraw.Draw(canvas)
 
     is_reel = H > 1500
-    badge_font = load_font(32 if is_reel else 28, bold=True)
-    badge_text = pick_hook_badge(genres, score, media_label=media_label) if is_reel else "ORIGINAL MANGA DEALS • AMAZON INDIA"
-    draw_pill(draw, W, 110 if is_reel else 40, badge_text, badge_font, (230, 0, 35, 255))
+    if not is_reel:
+        badge_font = load_font(28, bold=True)
+        draw_pill(draw, W, 40, "ORIGINAL MANGA DEALS • AMAZON INDIA", badge_font, (230, 0, 35, 255))
 
     target_h = 740 if is_reel else 650
     ratio = target_h / cover.height
-    target_w = min(int(cover.width * ratio), 580 if is_reel else 520)
+    target_w = min(int(cover.width * ratio), 620 if is_reel else 520)
     cover_resized = cover.resize((target_w, target_h), Image.Resampling.LANCZOS)
     cx = (W - target_w) // 2
-    cy = 215 if is_reel else 135
+    cy = 340 if is_reel else 135
 
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(shadow).rounded_rectangle(
@@ -428,78 +436,68 @@ def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANG
     canvas.paste(cover_resized, (cx, cy))
 
     if score:
-        score_font = load_font(28 if is_reel else 26, bold=True)
-        draw_pill(draw, W, cy + target_h - 26, f"★ {score}% RATED ON ANILIST", score_font, (245, 180, 0, 255), (15, 15, 20, 255), pad_x=24, pad_y=10)
+        score_font = load_font(26, bold=True)
+        score_label = f"★ {score}% ANILIST" if is_reel else f"★ {score}% RATED ON ANILIST"
+        draw_pill(draw, W, cy + target_h - 24, score_label, score_font, (245, 180, 0, 255), (15, 15, 20, 255), pad_x=24, pad_y=10)
 
-    title_font = load_font(50 if is_reel else 46, bold=True)
-    wrapped = textwrap.wrap(title, width=24)
-    lines = wrapped[:2]
-    if len(wrapped) > 2:
-        lines[1] = lines[1][:21].rstrip() + "..."
-    y_text = (cy + target_h + 44) if is_reel else (cy + target_h + 52)
-    for line in lines:
-        tb = draw.textbbox((0, 0), line, font=title_font)
-        draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=title_font, fill=(255, 255, 255, 255))
-        y_text += 60 if is_reel else 56
+    if not is_reel:
+        title_font = load_font(46, bold=True)
+        wrapped = textwrap.wrap(title, width=24)
+        lines = wrapped[:2]
+        if len(wrapped) > 2:
+            lines[1] = lines[1][:21].rstrip() + "..."
+        y_text = cy + target_h + 52
+        for line in lines:
+            tb = draw.textbbox((0, 0), line, font=title_font)
+            draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=title_font, fill=(255, 255, 255, 255))
+            y_text += 56
 
-    sub_font = load_font(28 if is_reel else 26, bold=False)
-    if media_label == "DONGHUA":
-        sub_text = f"{genres}  |  Watch Order & Guide" if genres else "Canon Watch Order & Guide"
-    else:
-        sub_text = f"{genres}  |  Watch Order & Box Sets" if genres else "Canon Watch Order & Box Sets"
-    sb = draw.textbbox((0, 0), sub_text, font=sub_font)
-    draw.text(((W - (sb[2] - sb[0])) // 2, y_text + 12), sub_text, font=sub_font, fill=(200, 210, 225, 255))
+        sub_font = load_font(26, bold=False)
+        if media_label == "DONGHUA":
+            sub_text = f"{genres}  |  Watch Order & Guide" if genres else "Canon Watch Order & Guide"
+        else:
+            sub_text = f"{genres}  |  Watch Order & Box Sets" if genres else "Canon Watch Order & Box Sets"
+        sb = draw.textbbox((0, 0), sub_text, font=sub_font)
+        draw.text(((W - (sb[2] - sb[0])) // 2, y_text + 12), sub_text, font=sub_font, fill=(200, 210, 225, 255))
 
-    brand_font = load_font(32 if is_reel else 28, bold=True)
-    brand_text = "SAVE THIS  •  LINK IN BIO" if is_reel else "WATCH ORDER & MANGA  •  LINK IN BIO"
-    if is_reel:
-        # Placed below the y=62-66% caption safe zone (y~1190-1320 stays clear)
-        draw_pill(draw, W, 1540, brand_text, brand_font, (0, 180, 216, 255), (10, 12, 20, 255), pad_x=34, pad_y=16)
-    else:
+        brand_font = load_font(28, bold=True)
+        brand_text = "WATCH ORDER & MANGA  •  LINK IN BIO"
         bb = draw.textbbox((0, 0), brand_text, font=brand_font)
         draw.text(((W - (bb[2] - bb[0])) // 2, 1160), brand_text, font=brand_font, fill=(0, 229, 255, 255))
 
     canvas.convert("RGB").save(out_path, "JPEG", quality=90)
 
 def build_reel_slide2(cover, title, short_desc, out_path, media_label="MANGA"):
+    """Build clean alternate visual-only key-art frame (no white card, no colliding PIL headers/IG clutter)."""
     W, H = 1080, 1920
     bg = cover.resize((W, H), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(38))
-    overlay = Image.new("RGBA", (W, H), (8, 10, 18, 220))
+    overlay = Image.new("RGBA", (W, H), (8, 10, 18, 208))
     canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
+
+    # Dramatic center-cropped close-up of the official AniList key visual framed in y=340..1080
+    target_w, target_h = 680, 740
+    scale = max(target_w / cover.width, target_h / cover.height) * 1.18
+    zw, zh = max(target_w, int(cover.width * scale)), max(target_h, int(cover.height * scale))
+    zoomed = cover.resize((zw, zh), Image.Resampling.LANCZOS)
+    left = max(0, (zw - target_w) // 2)
+    top = max(0, int((zh - target_h) * 0.35))
+    cropped = zoomed.crop((left, top, left + target_w, top + target_h))
+
+    cx = (W - target_w) // 2
+    cy = 340
+
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle(
+        [cx - 12, cy + 16, cx + target_w + 12, cy + target_h + 24], radius=22, fill=(0, 0, 0, 185)
+    )
+    shadow = shadow.filter(ImageFilter.GaussianBlur(24))
+    canvas = Image.alpha_composite(canvas, shadow)
     draw = ImageDraw.Draw(canvas)
 
-    draw_pill(draw, W, 140, "WHY FANS LOVE THIS", load_font(34, bold=True), (0, 200, 230, 255), (10, 12, 20, 255))
-
-    # Card positioned above the y=62-66% caption safe zone (y=1190..1320 stays clear)
-    card_x1, card_y1, card_x2, card_y2 = 90, 265, W - 90, 960
-    draw.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=32, fill=(255, 255, 255, 22), outline=(0, 200, 230, 95), width=3)
-
-    hook_font = load_font(40, bold=False)
-    fallback_hook = (
-        f"Start {title} the right way — full watch guide, episode order, and 5,000+ donghua."
-        if media_label == "DONGHUA"
-        else f"Start {title} the right way — original volumes, India box set deals, and the full canon watch order."
-    )
-    hook_text = short_desc if short_desc else fallback_hook
-    lines = textwrap.wrap(hook_text, width=28)[:7]
-    y_text = card_y1 + 75
-    for line in lines:
-        tb = draw.textbbox((0, 0), line, font=hook_font)
-        draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=hook_font, fill=(240, 244, 250, 255))
-        y_text += 64
-
-    cta_pill_text = "COMMENT 'DONGHUA' FOR LINK IN DM" if media_label == "DONGHUA" else "COMMENT 'MANGA' FOR LINK IN DM"
-    draw_pill(draw, W, 1470, cta_pill_text, load_font(32, bold=True), (230, 0, 35, 255), pad_x=34, pad_y=20)
-
-    cta_font = load_font(30, bold=True)
-    cta_text = f"KOMAVELT  •  IG: {INSTAGRAM_HANDLE}"
-    cb = draw.textbbox((0, 0), cta_text, font=cta_font)
-    draw.text(((W - (cb[2] - cb[0])) // 2, 1595), cta_text, font=cta_font, fill=(0, 229, 255, 255))
-
-    eng_font = load_font(28, bold=True)
-    eng_text = "SAVE FOR LATER  •  FOLLOW FOR DAILY PICKS"
-    eb = draw.textbbox((0, 0), eng_text, font=eng_font)
-    draw.text(((W - (eb[2] - eb[0])) // 2, 1660), eng_text, font=eng_font, fill=(255, 215, 0, 255))
+    glow_color = (0, 200, 230, 85) if media_label == "DONGHUA" else (230, 30, 65, 85)
+    draw.rounded_rectangle([cx - 8, cy - 8, cx + target_w + 8, cy + target_h + 8], radius=20, fill=glow_color)
+    draw.rounded_rectangle([cx - 4, cy - 4, cx + target_w + 4, cy + target_h + 4], radius=18, fill=(255, 255, 255, 65))
+    canvas.paste(cropped, (cx, cy))
 
     canvas.convert("RGB").save(out_path, "JPEG", quality=90)
 
@@ -661,12 +659,15 @@ def create_reel_video(
             cur_v = "[vbase]"
 
         # Render 0-4.5s hook_banner at y=170, then switch cleanly to series_header + series_badge pill after 4.5s
+        # Top zone y=130..310 is reserved exclusively for this unified ffmpeg header + top-right K logo.
         script_meta = (voice_info or {}).get("script") or {}
         series_badge = str(script_meta.get("series_badge") or "").strip()
         series_header = str(script_meta.get("series_header") or title or "").strip()
         hook_banner = str(script_meta.get("hook_banner") or "").strip()
         bold_font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        reg_font = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         font_opt = f"fontfile='{bold_font}':" if os.path.exists(bold_font) else ""
+        reg_font_opt = f"fontfile='{reg_font}':" if os.path.exists(reg_font) else font_opt
 
         v_filters = []
         if hook_banner:
@@ -676,7 +677,7 @@ def create_reel_video(
             v_filters.append(
                 f"drawtext={font_opt}textfile='{esc_hb}':expansion=none:"
                 "fontsize=44:fontcolor=0xFFD54F:borderw=6:bordercolor=0x000000:"
-                "x=(w-text_w)/2:y=170:enable='between(t,0,4.5)'"
+                "x=(w-text_w)/2:y=180:enable='between(t,0,4.5)'"
             )
         if series_badge:
             with open(sb_txt, "w", encoding="utf-8") as f:
@@ -686,17 +687,37 @@ def create_reel_video(
                 f"drawtext={font_opt}textfile='{esc_sb}':expansion=none:"
                 "fontsize=24:fontcolor=0xFFFFFF:borderw=3:bordercolor=0x000000:"
                 "box=1:boxcolor=0x00E5FF@0.30:boxborderw=10:"
-                "x=(w-text_w)/2:y=102:enable='gte(t,4.5)'"
+                "x=(w-text_w)/2:y=135:enable='gte(t,4.5)'"
             )
         if series_header:
             sh_clean = series_header if len(series_header) <= 34 else series_header[:31].rstrip() + "..."
             with open(sh_txt, "w", encoding="utf-8") as f:
                 f.write(sh_clean)
             esc_sh = sh_txt.replace("\\", "/").replace(":", "\\:")
+            sh_enable = "gte(t,4.5)" if hook_banner else "gte(t,0)"
             v_filters.append(
                 f"drawtext={font_opt}textfile='{esc_sh}':expansion=none:"
-                "fontsize=30:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
-                "x=(w-text_w)/2:y=152:enable='gte(t,4.5)'"
+                "fontsize=32:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
+                f"x=(w-text_w)/2:y=190:enable='{sh_enable}'"
+            )
+
+        # Music-only fallback card: crisp high-contrast #F8FAFC text on dark #10131F card below y=1360 (never over header)
+        if not voice_info and synopsis:
+            fb_card_txt = os.path.join(base_dir, f"tmp_{stem}_fbcard.txt")
+            wrapped_syn = "\n".join(textwrap.wrap(sanitize_text(synopsis), width=36)[:4])
+            with open(fb_card_txt, "w", encoding="utf-8") as f:
+                f.write(wrapped_syn)
+            esc_fb = fb_card_txt.replace("\\", "/").replace(":", "\\:")
+            v_filters.append(
+                "drawbox=x=90:y=1400:w=900:h=240:color=0x10131F@0.92:t=fill"
+            )
+            v_filters.append(
+                "drawbox=x=90:y=1400:w=900:h=240:color=0x00C8E6@0.65:t=3"
+            )
+            v_filters.append(
+                f"drawtext={reg_font_opt}textfile='{esc_fb}':expansion=none:"
+                "fontsize=30:fontcolor=0xF8FAFC:line_spacing=12:"
+                "x=(w-text_w)/2:y=1435"
             )
 
         # Smooth drifting @KomaVeltMangaHub plain text watermark (alpha=0.23, x 16%-66%, y 27%-48%)
@@ -798,7 +819,8 @@ def create_reel_video(
         if res.returncode != 0:
             raise RuntimeError(res.stderr[-500:])
     finally:
-        for tmp_p in (voice_wav, ass_path, sfx_wav, sb_txt, sh_txt, hb_txt, wm_txt):
+        fb_card_txt = os.path.join(base_dir, f"tmp_{stem}_fbcard.txt")
+        for tmp_p in (voice_wav, ass_path, sfx_wav, sb_txt, sh_txt, hb_txt, wm_txt, fb_card_txt):
             if os.path.exists(tmp_p):
                 os.remove(tmp_p)
 
