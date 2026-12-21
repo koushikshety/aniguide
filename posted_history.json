@@ -390,37 +390,7 @@
         "youtube_id": "Zk-0uZb0ChM"
       }
     ],
-    "2026-12-21": [
-      {
-        "id": 138260,
-        "anilist_id": 138260,
-        "canonical_titles": [
-          "link click troubles of ordinary people",
-          "shiguang dailiren xiaoyao sanren de weituo",
-          "shiguang daliren special",
-          "link click special",
-          "shiguang daliren tebie pian"
-        ],
-        "date": "2026-12-21",
-        "date_ist": "2026-12-21",
-        "category": "cn_donghua",
-        "countryOfOrigin": "CN",
-        "title": "Link Click: Troubles of Ordinary People",
-        "genres": "Comedy",
-        "score": 61,
-        "synopsis": "Chibi-style special episode of Shiguang Dailiren.",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
-        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_138260_20261221.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_138260_20261221.mp4",
-        "telegram": true,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
-      }
-    ]
+    "2026-12-21": []
   },
   "111189": "2026-12-12",
   "101557": "2026-12-12",
@@ -453,9 +423,9 @@
   "104660": "2026-12-20",
   "138072": "2026-12-20",
   "_recent_bgm": [
-    "bgm1.mp3",
-    "bgm9.mp3",
-    "bgm2.mp3"
+    "bgm13.mp3",
+    "bgm14.mp3",
+    "bgm1.mp3"
   ],
   "86952": "2026-12-20",
   "101315": "2026-12-20",
@@ -465,35 +435,6 @@
   "69325": "2026-12-21",
   "_shorts_posts": {
     "2026-12-21": [
-      {
-        "id": 21087,
-        "anilist_id": 21087,
-        "canonical_titles": [
-          "one punch man",
-          "opm",
-          "wanpanman",
-          "jagoan sekali pukul",
-          "nh t quy n nh n"
-        ],
-        "date": "2026-12-21",
-        "date_ist": "2026-12-21",
-        "category": "jp_anime",
-        "countryOfOrigin": "JP",
-        "title": "One-Punch Man",
-        "genres": "Action, Comedy, Sci-Fi",
-        "score": 82,
-        "synopsis": "Saitama has a rather peculiar hobby, being a superhero, but despite his heroic deeds and superhuman abilities, a shadow looms over his life.",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=21087&utm_source=social&utm_medium=daily_jp_anime",
-        "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_21087_20261221.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_21087_20261221.mp4",
-        "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
-      },
       {
         "id": 167152,
         "anilist_id": 167152,
@@ -549,6 +490,33 @@
         "instagram_id": "18018319121765272",
         "youtube": true,
         "youtube_id": "NPXeJBckTt8"
+      },
+      {
+        "id": 20992,
+        "anilist_id": 20992,
+        "canonical_titles": [
+          "haikyu",
+          "haikyuu",
+          "2"
+        ],
+        "date": "2026-12-21",
+        "date_ist": "2026-12-21",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "HAIKYU!! 2nd Season",
+        "genres": "Comedy, Drama, Sports",
+        "score": 86,
+        "synopsis": "Following their participation at the Inter-High, the Karasuno High School volleyball team attempts to refocus their efforts, aiming to conquer the Spring...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=20992&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_20992_20261221.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_20992_20261221.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
       }
     ]
   },
@@ -560,5 +528,9 @@
   "85435": "2026-12-21",
   "105332": "2026-12-21",
   "30267": "2026-12-21",
-  "107559": "2026-12-21"
+  "107559": "2026-12-21",
+  "85134": "2026-12-21",
+  "100557": "2026-12-21",
+  "30053": "2026-12-21",
+  "20992": "2026-12-21"
 }
