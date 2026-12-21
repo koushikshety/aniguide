@@ -2,6 +2,7 @@
 """Social publishing module for KomaVelt daily Donghua reels (YouTube Shorts & Instagram Reels)."""
 import json
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -28,6 +29,37 @@ DEFAULT_HASHTAGS = "#donghua #manhua #anime #komavelt #shorts"
 GRAPH_API_VERSION = "v21.0"
 HISTORY_FILE = "posted_history.json"
 DONGHUA_HISTORY_KEY = "_donghua_posts"
+VISION_MODEL_CHAIN = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+_EXHAUSTED_VISION_KEYS: set[tuple[str, int]] = set()
+_BACKOFF_503_SEC = (2.0, 5.0, 10.0)
+
+
+def _is_daily_quota_429(err: Exception) -> bool:
+    low = str(err).lower()
+    if "429" not in low and "resource_exhausted" not in low:
+        return False
+    if any(tok in low for tok in ("generaterequestsperday", "free_tier_requests", "perday", "daily")):
+        return True
+    m = re.search(r"retry(?:_?delay| in)?[^0-9]*(\d+(?:\.\d+)?)\s*(s|m|h)\b", low)
+    if m:
+        val = float(m.group(1))
+        unit = m.group(2)
+        secs = val * (3600.0 if unit == "h" else (60.0 if unit == "m" else 1.0))
+        if secs > 60.0:
+            return True
+    return False
+
+
+def _is_503_unavailable(err: Exception) -> bool:
+    low = str(err).lower()
+    return any(tok in low for tok in ("503", "unavailable", "overloaded", "high demand"))
+
+
+def _sleep_503_backoff(attempt_idx: int) -> float:
+    base = _BACKOFF_503_SEC[min(attempt_idx, len(_BACKOFF_503_SEC) - 1)]
+    delay = round(base + random.uniform(0.1, 0.8), 2)
+    time.sleep(delay)
+    return delay
 
 
 def load_posted_history(history_file=HISTORY_FILE):
@@ -423,31 +455,43 @@ def verify_reel_visuals(video_path, title=""):
             types.Part.from_bytes(data=fb, mime_type="image/jpeg") for fb in frame_bytes
         ]
 
-        for key in keys:
-            try:
-                client = genai.Client(
-                    api_key=key,
-                    http_options=types.HttpOptions(
-                        api_version="v1beta",
-                        timeout=45000,
-                    ),
-                )
-                resp = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=contents,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        temperature=0.1,
-                    ),
-                )
-                verdict = json.loads(resp.text or "{}")
-                passed = bool(verdict.get("pass", True))
-                reason = verdict.get("reason", "")
-                print(f"[VisualQA] '{title}' -> pass={passed} ({reason})")
-                return passed
-            except Exception as err:
-                print(f"[VisualQA] Vision check warning for '{title}': {err}")
-                continue
+        for model in VISION_MODEL_CHAIN:
+            for key_idx, key in enumerate(keys, start=1):
+                if (model, key_idx) in _EXHAUSTED_VISION_KEYS:
+                    continue
+                for attempt in range(len(_BACKOFF_503_SEC) + 1):
+                    try:
+                        client = genai.Client(
+                            api_key=key,
+                            http_options=types.HttpOptions(
+                                api_version="v1beta",
+                                timeout=45000,
+                            ),
+                        )
+                        resp = client.models.generate_content(
+                            model=model,
+                            contents=contents,
+                            config=types.GenerateContentConfig(
+                                response_mime_type="application/json",
+                                temperature=0.1,
+                            ),
+                        )
+                        verdict = json.loads(resp.text or "{}")
+                        passed = bool(verdict.get("pass", True))
+                        reason = verdict.get("reason", "")
+                        print(f"[VisualQA:{model}] '{title}' -> pass={passed} ({reason})")
+                        return passed
+                    except Exception as err:
+                        if _is_daily_quota_429(err):
+                            _EXHAUSTED_VISION_KEYS.add((model, key_idx))
+                            print(f"[VisualQA] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
+                            break
+                        if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
+                            wait_s = _sleep_503_backoff(attempt)
+                            print(f"[VisualQA] {model} key#{key_idx} 503 unavailable -> backing off {wait_s}s")
+                            continue
+                        print(f"[VisualQA] {model} key#{key_idx} warning for '{title}': {str(err)[:160]}")
+                        break
     return True
 
 

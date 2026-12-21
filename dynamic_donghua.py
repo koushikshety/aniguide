@@ -22,12 +22,14 @@ from generate_rss import (
     build_blocked_lock,
     build_graphic,
     build_reel_slide2,
+    can_post_to_telegram,
     clean_hook_sentence,
     create_reel_video,
     extract_canonical_titles,
     is_queued_entry_blocked,
     is_recently_posted,
     load_history,
+    record_telegram_post,
     sanitize_text,
     save_history,
 )
@@ -267,6 +269,16 @@ def update_daily_donghua(post_to_telegram_fn=None):
         if post_to_telegram_fn:
             if tg_done:
                 print(f"[Telegram] Donghua '{title}' already posted for {today_iso}, skipping duplicate.")
+            elif is_recently_posted(m.get("id"), history, media=m, lock=lock):
+                print(f"[Telegram] Skipping '{title}' (id={m.get('id')}): blocked by 30-day lock.")
+            elif not can_post_to_telegram(
+                history,
+                category="cn_donghua",
+                date_ist=today_iso,
+                item_id=m.get("id"),
+                title=f"{title} (Donghua)",
+            ):
+                print(f"[Telegram] IST daily cap reached for cn_donghua on {today_iso}; skipping '{title}'.")
             else:
                 img_url = _cover_url(m)
                 if img_url:
@@ -278,6 +290,13 @@ def update_daily_donghua(post_to_telegram_fn=None):
                         tg_link = f"{WATCH_URL}?utm_source=telegram&utm_medium=channel"
                         if post_to_telegram_fn(tmp_img, f"{title} (Donghua)", genres, short_desc, tg_link):
                             tg_done = True
+                            record_telegram_post(
+                                history,
+                                category="cn_donghua",
+                                date_ist=today_iso,
+                                item_id=m.get("id"),
+                                title=f"{title} (Donghua)",
+                            )
                     except Exception as e:
                         print(f"Donghua TG post error ({title}):", e)
                     finally:

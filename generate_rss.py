@@ -15,6 +15,9 @@ from zoneinfo import ZoneInfo
 IST = ZoneInfo("Asia/Kolkata")
 SHORTS_HISTORY_KEY = "_shorts_posts"
 SHORTS_DAILY_QUOTA = {"jp_anime": 2, "cn_donghua": 1}
+TELEGRAM_HISTORY_KEY = "telegram_posts"
+TELEGRAM_DAILY_CAP = {"jp_anime": 2, "cn_donghua": 1}
+TELEGRAM_TOTAL_DAILY_CAP = 3
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -109,6 +112,17 @@ def save_history(history):
                 dk: dv for dk, dv in v.items()
                 if isinstance(dk, str) and dk >= cutoff and isinstance(dv, list)
             }
+        elif k == TELEGRAM_HISTORY_KEY:
+            if isinstance(v, dict):
+                pruned[k] = {
+                    dk: dv for dk, dv in v.items()
+                    if isinstance(dk, str) and dk >= cutoff and isinstance(dv, list)
+                }
+            elif isinstance(v, list):
+                pruned[k] = [
+                    r for r in v
+                    if isinstance(r, dict) and str(r.get("date_ist") or "") >= cutoff
+                ]
         elif k == "_recent_bgm" and isinstance(v, list):
             pruned[k] = [str(x) for x in v[-3:] if isinstance(x, str)]
         elif isinstance(v, str) and v >= cutoff:
@@ -432,7 +446,7 @@ def _classify_bgm_mood(genres=""):
     if any(k in g for k in ("horror", "thriller", "psychological", "mystery", "dark fantasy", "supernatural", "seinen", "dark")):
         return "dark"
     # Priority 2: epic
-    if any(k in g for k in ("action", "adventure", "fantasy", "cultivation", "shonen", "sci-fi", "mecha", "martial arts")):
+    if any(k in g for k in ("action", "adventure", "fantasy", "cultivation", "shonen", "sci-fi", "mecha", "martial arts", "sports", "competition", "boxing", "basketball", "volleyball", "football")):
         return "epic"
     # Priority 3: chill (only if neither dark nor epic matched)
     if any(k in g for k in ("slice of life", "romance", "comedy", "music", "iyashikei", "drama")):
@@ -899,11 +913,157 @@ def create_reel_video(
             if os.path.exists(tmp_p):
                 os.remove(tmp_p)
 
-def post_to_telegram(photo_path, title, genres, short_desc, link):
+def _infer_telegram_category(title="", link="", category=None):
+    if category in ("jp_anime", "cn_donghua"):
+        return category
+    if category == "donghua" or "(donghua)" in (title or "").lower() or "donghua-manhua" in (link or "").lower():
+        return "cn_donghua"
+    return "jp_anime"
+
+
+def _get_telegram_day_records(history, date_ist):
+    hist = history if isinstance(history, dict) else {}
+    raw_tp = hist.get(TELEGRAM_HISTORY_KEY)
+    if isinstance(raw_tp, dict):
+        raw_list = raw_tp.get(date_ist) or []
+    elif isinstance(raw_tp, list):
+        raw_list = [r for r in raw_tp if isinstance(r, dict) and r.get("date_ist") == date_ist]
+    else:
+        raw_list = []
+    records = [r for r in raw_list if isinstance(r, dict)]
+    seen_donghua_ids = {
+        r.get("anilist_id") or r.get("id")
+        for r in records
+        if r.get("category") == "cn_donghua" and (r.get("anilist_id") or r.get("id")) is not None
+    }
+
+    # Backward-compat: count any donghua already marked telegram=True on date_ist before telegram_posts existed.
+    for map_key in ("_donghua_posts", SHORTS_HISTORY_KEY):
+        raw_day = (hist.get(map_key) or {}).get(date_ist)
+        entries = [raw_day] if isinstance(raw_day, dict) else (raw_day if isinstance(raw_day, list) else [])
+        for entry in entries:
+            if not isinstance(entry, dict) or not entry.get("telegram"):
+                continue
+            if map_key == SHORTS_HISTORY_KEY and entry.get("category") != "cn_donghua":
+                continue
+            eid = entry.get("anilist_id") or entry.get("id")
+            if eid is not None and eid in seen_donghua_ids:
+                continue
+            if eid is not None:
+                seen_donghua_ids.add(eid)
+            records.append({
+                "date_ist": date_ist,
+                "anilist_id": eid,
+                "id": eid,
+                "category": "cn_donghua",
+                "title": entry.get("title") or "",
+                "message_id": entry.get("telegram_message_id"),
+            })
+    return records
+
+
+def can_post_to_telegram(history, category="jp_anime", date_ist=None, item_id=None, title=None):
+    """Strict IST daily cap check so manual reruns never spam @KomaVeltDeals."""
+    date_ist = date_ist or get_ist_now().strftime("%Y-%m-%d")
+    cat = _infer_telegram_category(title=title, category=category)
+    records = _get_telegram_day_records(history, date_ist)
+
+    if len(records) >= TELEGRAM_TOTAL_DAILY_CAP:
+        return False
+
+    cat_cap = TELEGRAM_DAILY_CAP.get(cat, 1)
+    cat_count = sum(1 for r in records if r.get("category") == cat)
+    if cat_count >= cat_cap:
+        return False
+
+    if item_id is not None and any(
+        (r.get("anilist_id") == item_id or r.get("id") == item_id) and r.get("category") == cat
+        for r in records
+    ):
+        return False
+
+    if title:
+        norm_title = sanitize_text(title).lower()
+        if any(sanitize_text(r.get("title") or "").lower() == norm_title and r.get("category") == cat for r in records):
+            return False
+
+    return True
+
+
+def record_telegram_post(history, category="jp_anime", date_ist=None, item_id=None, title="", message_id=None):
+    """Record a successful Telegram broadcast in posted_history.json under telegram_posts[date_ist]."""
+    if not isinstance(history, dict):
+        return
+    date_ist = date_ist or get_ist_now().strftime("%Y-%m-%d")
+    cat = _infer_telegram_category(title=title, category=category)
+    tg_map = history.setdefault(TELEGRAM_HISTORY_KEY, {})
+    if isinstance(tg_map, list):
+        migrated: dict[str, list] = {}
+        for r in tg_map:
+            if isinstance(r, dict) and r.get("date_ist"):
+                migrated.setdefault(str(r["date_ist"]), []).append(r)
+        tg_map = migrated
+        history[TELEGRAM_HISTORY_KEY] = tg_map
+    elif not isinstance(tg_map, dict):
+        tg_map = {}
+        history[TELEGRAM_HISTORY_KEY] = tg_map
+    day_list = tg_map.setdefault(date_ist, [])
+    if not isinstance(day_list, list):
+        day_list = []
+        tg_map[date_ist] = day_list
+
+    clean_title = sanitize_text(title)
+    if item_id is not None and any(
+        isinstance(r, dict) and (r.get("anilist_id") == item_id or r.get("id") == item_id) and r.get("category") == cat
+        for r in day_list
+    ):
+        return
+    if clean_title and any(
+        isinstance(r, dict) and sanitize_text(r.get("title") or "").lower() == clean_title.lower() and r.get("category") == cat
+        for r in day_list
+    ):
+        return
+
+    day_list.append({
+        "date_ist": date_ist,
+        "anilist_id": item_id,
+        "category": cat,
+        "message_id": message_id,
+        "title": clean_title,
+        "sent_at_ist": get_ist_now().isoformat(),
+    })
+    save_history(history)
+
+
+def _extract_telegram_message_id(stdout_text):
+    try:
+        body = (stdout_text or "").rsplit("\nHTTP:", 1)[0].strip()
+        data = json.loads(body)
+        if isinstance(data, dict) and isinstance(data.get("result"), dict):
+            return data["result"].get("message_id")
+    except Exception:
+        pass
+    return None
+
+
+def post_to_telegram(photo_path, title, genres, short_desc, link, category=None, history=None, item_id=None):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token or not os.path.exists(photo_path):
         print(f"[Telegram] Skipped ({title}): missing TELEGRAM_BOT_TOKEN or photo.")
         return False
+
+    hist = load_history() if history is None else history
+    today_ist = get_ist_now().strftime("%Y-%m-%d")
+    cat = _infer_telegram_category(title=title, link=link, category=category)
+    if not can_post_to_telegram(hist, category=cat, date_ist=today_ist, item_id=item_id, title=title):
+        records = _get_telegram_day_records(hist, today_ist)
+        cat_count = sum(1 for r in records if r.get("category") == cat)
+        print(
+            f"[Telegram] IST daily cap reached ({cat} {cat_count}/{TELEGRAM_DAILY_CAP.get(cat, 1)}, "
+            f"total {len(records)}/{TELEGRAM_TOTAL_DAILY_CAP} on {today_ist}) — skipping '{title}'."
+        )
+        return False
+
     caption = (
         f"🔥 Looking for your next manga obsession? Start with {title}!\n"
         f"🎭 {genres}\n\n"
@@ -929,7 +1089,18 @@ def post_to_telegram(photo_path, title, genres, short_desc, link):
             timeout=60,
         )
         print(f"[Telegram] Post ({title}) [code={res.returncode}]: {res.stdout.strip()} {res.stderr.strip()}")
-        return res.returncode == 0 and "HTTP:200" in res.stdout
+        ok = res.returncode == 0 and "HTTP:200" in res.stdout
+        if ok:
+            msg_id = _extract_telegram_message_id(res.stdout)
+            record_telegram_post(
+                hist,
+                category=cat,
+                date_ist=today_ist,
+                item_id=item_id,
+                title=title,
+                message_id=msg_id,
+            )
+        return ok
     except Exception as err:
         print(f"[Telegram] Post failed ({title}): {err}")
         return False
@@ -994,6 +1165,8 @@ def build_rss(items, history):
     now = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
     date_tag = datetime.now(timezone.utc).strftime("%Y%m%d")
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_ist = get_ist_now().strftime("%Y-%m-%d")
+    lock = build_blocked_lock(history)
     xml_items = []
 
     for idx, m in enumerate(items, start=1):
@@ -1006,10 +1179,6 @@ def build_rss(items, history):
 
         pin_filename = f"pin_{idx}.jpg"
         pin_path = os.path.join(PINS_DIR, pin_filename)
-        reel_filename = f"reel_{idx}.mp4"
-        reel_path = os.path.join(REELS_DIR, reel_filename)
-        tmp_s1 = os.path.join(REELS_DIR, f"tmp_{idx}_1.jpg")
-        tmp_s2 = os.path.join(REELS_DIR, f"tmp_{idx}_2.jpg")
 
         img_url = raw_img
         video_url = ""
@@ -1019,26 +1188,6 @@ def build_rss(items, history):
                 cover = Image.open(io.BytesIO(resp.read())).convert("RGB")
             build_graphic(cover, title, genres, score, 1000, 1250, pin_path)
             img_url = f"{RAW_BASE}{PINS_DIR}/{pin_filename}?v={date_tag}"
-
-            try:
-                build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1)
-                build_reel_slide2(cover, title, short_desc, tmp_s2)
-                create_reel_video(
-                    tmp_s1,
-                    tmp_s2,
-                    reel_path,
-                    title=title,
-                    genres=genres,
-                    score=score,
-                    synopsis=short_desc,
-                    media_label="MANGA",
-                    history=history,
-                )
-                video_url = f"{RAW_BASE}{REELS_DIR}/{reel_filename}?v={date_tag}"
-            finally:
-                for tmp_f in (tmp_s1, tmp_s2):
-                    if os.path.exists(tmp_f):
-                        os.remove(tmp_f)
         except Exception as e:
             print(f"Media generation fallback for {title}: {e}")
 
@@ -1073,10 +1222,24 @@ def build_rss(items, history):
         tg_link = f"{SITE_URL}?manga={m['id']}&utm_source=telegram&utm_medium=channel"
         guid = f"komavelt-{m['id']}-{date_tag}"
 
-        try:
-            post_to_telegram(pin_path, title, genres, short_desc, tg_link)
-        except Exception as err:
-            print(f"[Telegram] Manga post error ({title}): {err}")
+        if is_recently_posted(m["id"], history, media=m, lock=lock):
+            print(f"[Telegram] Skipping '{title}' (id={m['id']}): blocked by 30-day lock.")
+        elif not can_post_to_telegram(history, category="jp_anime", date_ist=today_ist, item_id=m["id"], title=title):
+            print(f"[Telegram] Skipping '{title}' (id={m['id']}): IST daily jp_anime cap reached or already sent today.")
+        else:
+            try:
+                post_to_telegram(
+                    pin_path,
+                    title,
+                    genres,
+                    short_desc,
+                    tg_link,
+                    category="jp_anime",
+                    history=history,
+                    item_id=m["id"],
+                )
+            except Exception as err:
+                print(f"[Telegram] Manga post error ({title}): {err}")
         history[str(m["id"])] = today_iso
 
         media_tag = (

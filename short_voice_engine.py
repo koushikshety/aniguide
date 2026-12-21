@@ -15,9 +15,11 @@ import base64
 from difflib import SequenceMatcher
 import json
 import os
+import random
 import re
 import subprocess
 import tempfile
+import time
 import traceback
 import wave
 from pathlib import Path
@@ -29,11 +31,14 @@ from google.genai import types
 TTS_PRIMARY_MODEL = "gemini-3.8-flash-tts"
 TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
 TTS_MODEL_CHAIN = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL)
-SCRIPT_MODEL = "gemini-3.5-flash-lite"
+SCRIPT_MODEL_CHAIN = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+SCRIPT_MODEL = SCRIPT_MODEL_CHAIN[0]
 DEFAULT_VOICE_NAME = os.environ.get("GEMINI_TTS_VOICE", "Puck").strip() or "Puck"
 SAMPLE_RATE = 48000
 HTTP_TIMEOUT_MS = 45000
 _STICKY_TTS_MODEL: str | None = None
+_EXHAUSTED_MODEL_KEYS: set[tuple[str, int]] = set()
+_BACKOFF_503_SEC = (2.0, 5.0, 10.0)
 
 # Base CJK anime, donghua, and manhua pronunciation map (case-insensitive word/phrase)
 CJK_PRONUNCIATION_MAP: dict[str, str] = {
@@ -132,6 +137,52 @@ def _is_transient_error(exc: Exception) -> bool:
             "high demand",
         )
     )
+
+
+def _is_daily_quota_429(err: Exception) -> bool:
+    """True when 429 RESOURCE_EXHAUSTED indicates daily/free-tier exhaustion or retryDelay > 60s."""
+    msg = str(err)
+    low = msg.lower()
+    if "429" not in low and "resource_exhausted" not in low:
+        return False
+    if any(tok in low for tok in ("generaterequestsperday", "free_tier_requests", "perday", "daily")):
+        return True
+    m = re.search(r"retry(?:_?delay| in)?[^0-9]*(\d+(?:\.\d+)?)\s*(s|m|h)\b", low)
+    if m:
+        val = float(m.group(1))
+        unit = m.group(2)
+        secs = val * (3600.0 if unit == "h" else (60.0 if unit == "m" else 1.0))
+        if secs > 60.0:
+            return True
+    return False
+
+
+def _is_503_unavailable(err: Exception) -> bool:
+    low = str(err).lower()
+    return any(tok in low for tok in ("503", "unavailable", "overloaded", "high demand"))
+
+
+def _is_400_invalid_argument(err: Exception) -> bool:
+    low = str(err).lower()
+    return any(tok in low for tok in ("400", "invalid_argument", "speechmetadata", "speech_metadata"))
+
+
+def _is_http_or_sdk_error(err: Exception) -> bool:
+    low = str(err).lower()
+    return (
+        _is_transient_error(err)
+        or _is_model_unavailable_error(err)
+        or _is_400_invalid_argument(err)
+        or getattr(err, "status_code", None) is not None
+        or getattr(err, "code", None) is not None
+    )
+
+
+def _sleep_503_backoff(attempt_idx: int) -> float:
+    base = _BACKOFF_503_SEC[min(attempt_idx, len(_BACKOFF_503_SEC) - 1)]
+    delay = round(base + random.uniform(0.1, 0.8), 2)
+    time.sleep(delay)
+    return delay
 
 
 def _apply_pronunciation_map(text: str, extra_map: dict[str, str] | None = None) -> str:
@@ -287,59 +338,194 @@ Return ONLY valid JSON:
   ]
 }}"""
 
-    for key in keys:
-        try:
-            client = _make_client(key)
-            resp = client.models.generate_content(
-                model=SCRIPT_MODEL,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.7,
-                ),
-            )
-            data = json.loads(resp.text or "{}")
-            raw_beats = data.get("beats") or []
-            if len(raw_beats) < 3:
+    for model in SCRIPT_MODEL_CHAIN:
+        for key_idx, key in enumerate(keys, start=1):
+            if (model, key_idx) in _EXHAUSTED_MODEL_KEYS:
                 continue
-            phonetic_map = data.get("phonetic_map") or {}
-            beats = []
-            for idx, b in enumerate(raw_beats[:5]):
-                dt = _strip_inline_directions(str(b.get("display_text", "")).strip())
-                if not dt:
-                    continue
-                sp = _strip_inline_directions(str(b.get("spoken_text") or "").strip())
-                sp = sp if sp else _apply_pronunciation_map(dt, phonetic_map)
-                sp_no_tags = re.sub(r"<[^>]+>", " ", sp).strip()
-                if len(dt.split()) < 0.6 * len(sp_no_tags.split()):
-                    dt = _clean_spoken_for_display(sp)
-                style = str(b.get("style") or "warm, conversational storyteller").strip()
-                beats.append({
-                    "id": str(b.get("id") or f"beat_{idx + 1}"),
-                    "speech_metadata": {"style": style},
-                    "display_text": dt,
-                    "spoken_text": sp,
-                })
-            if len(beats) >= 3:
-                return {
-                    "title": title,
-                    "hook_banner": _normalize_banner_words(
-                        str(data.get("hook_banner") or ""), max_words=4, fallback="THE HIDDEN TRUTH"
-                    ),
-                    "series_badge": _normalize_banner_words(
-                        str(data.get("series_badge") or ""), max_words=3, fallback=default_badge
-                    ),
-                    "series_header": str(data.get("series_header") or title).strip(),
-                    "phonetic_map": phonetic_map,
-                    "beats": beats,
-                }
-        except Exception as err:
-            print(f"[VoiceEngine] Script generation error ({SCRIPT_MODEL}): {_format_sdk_error(err)}")
-            print(traceback.format_exc())
-            if not _is_transient_error(err):
-                break
+            for attempt in range(len(_BACKOFF_503_SEC) + 1):
+                try:
+                    client = _make_client(key)
+                    resp = client.models.generate_content(
+                        model=model,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            temperature=0.7,
+                        ),
+                    )
+                    data = json.loads(resp.text or "{}")
+                    raw_beats = data.get("beats") or []
+                    if len(raw_beats) < 3:
+                        break
+                    phonetic_map = data.get("phonetic_map") or {}
+                    beats = []
+                    for idx, b in enumerate(raw_beats[:5]):
+                        dt = _strip_inline_directions(str(b.get("display_text", "")).strip())
+                        if not dt:
+                            continue
+                        sp = _strip_inline_directions(str(b.get("spoken_text") or "").strip())
+                        sp = sp if sp else _apply_pronunciation_map(dt, phonetic_map)
+                        sp_no_tags = re.sub(r"<[^>]+>", " ", sp).strip()
+                        if len(dt.split()) < 0.6 * len(sp_no_tags.split()):
+                            dt = _clean_spoken_for_display(sp)
+                        style = str(b.get("style") or "warm, conversational storyteller").strip()
+                        beats.append({
+                            "id": str(b.get("id") or f"beat_{idx + 1}"),
+                            "speech_metadata": {"style": style},
+                            "display_text": dt,
+                            "spoken_text": sp,
+                        })
+                    if len(beats) >= 3:
+                        return {
+                            "title": title,
+                            "hook_banner": _normalize_banner_words(
+                                str(data.get("hook_banner") or ""), max_words=4, fallback="THE HIDDEN TRUTH"
+                            ),
+                            "series_badge": _normalize_banner_words(
+                                str(data.get("series_badge") or ""), max_words=3, fallback=default_badge
+                            ),
+                            "series_header": str(data.get("series_header") or title).strip(),
+                            "phonetic_map": phonetic_map,
+                            "beats": beats,
+                        }
+                    break
+                except Exception as err:
+                    if _is_daily_quota_429(err):
+                        _EXHAUSTED_MODEL_KEYS.add((model, key_idx))
+                        print(f"[Script] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
+                        break
+                    if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
+                        wait_s = _sleep_503_backoff(attempt)
+                        print(f"[Script] {model} key#{key_idx} 503 unavailable -> backing off {wait_s}s")
+                        continue
+                    if _is_http_or_sdk_error(err):
+                        print(f"[Script] {model} key#{key_idx} error: {_format_sdk_error(err)[:160]}")
+                    else:
+                        print(f"[VoiceEngine] Script generation error ({model}): {_format_sdk_error(err)}")
+                        print(traceback.format_exc())
+                    break
 
     return _fallback_script(title, genres, score, synopsis, media_label)
+
+
+def build_multipart_tts_contents(beats: list[dict[str, Any]]) -> list[types.Content]:
+    """Build 1 single Content payload with N beat Parts carrying speech_metadata.style."""
+    parts: list[types.Part] = []
+    for idx, beat in enumerate(beats):
+        clean_spoken = _strip_inline_directions(str(beat.get("spoken_text") or ""))
+        if not clean_spoken:
+            continue
+        if idx > 0 and not clean_spoken.lower().startswith("<short pause>"):
+            clean_spoken = f"<short pause> {clean_spoken}"
+        style = str((beat.get("speech_metadata") or {}).get("style") or beat.get("style") or "").strip()
+        parts.append(
+            types.Part(text=clean_spoken, speech_metadata=types.SpeechMetadata(style=style))
+            if style
+            else types.Part(text=clean_spoken)
+        )
+    return [types.Content(role="user", parts=parts)] if parts else []
+
+
+def _write_trimmed_tts_wav(audio_bytes: bytes, out_wav: Path) -> None:
+    raw_tmp = out_wav.with_suffix(".raw.wav")
+    if audio_bytes[:4] == b"RIFF":
+        raw_tmp.write_bytes(audio_bytes)
+    else:
+        with wave.open(str(raw_tmp), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(audio_bytes)
+
+    # Safe silence trim: start_silence=0.04 preserves leading/trailing consonant edges
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(raw_tmp),
+            "-af",
+            "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
+            "areverse,"
+            "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
+            "areverse",
+            "-ar", str(SAMPLE_RATE), "-ac", "1", str(out_wav),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    raw_tmp.unlink(missing_ok=True)
+
+
+def _extract_audio_bytes(resp: Any, model: str) -> bytes:
+    for cand in resp.candidates or []:
+        for part in (cand.content.parts if cand.content else []) or []:
+            inline = getattr(part, "inline_data", None)
+            if inline and getattr(inline, "data", None):
+                data = inline.data
+                return base64.b64decode(data) if isinstance(data, str) else bytes(data)
+    raise RuntimeError(f"{model} returned empty audio payload")
+
+
+def _synth_tts_multipart(
+    beats: list[dict[str, Any]],
+    out_wav: Path,
+    voice_name: str = DEFAULT_VOICE_NAME,
+) -> tuple[str, bool]:
+    """Synthesize all script beats in 1 single generate_content TTS call.
+
+    Returns ("ok", True), ("fallback_400", False), or ("failed", False).
+    """
+    global _STICKY_TTS_MODEL
+    keys = get_gemini_keys()
+    if not keys:
+        return ("failed", False)
+
+    contents = build_multipart_tts_contents(beats)
+    if not contents:
+        return ("failed", False)
+
+    models = _get_tts_model_order()
+    tts_config = _build_tts_config(voice_name=voice_name)
+
+    for model in models:
+        for key_idx, key in enumerate(keys, start=1):
+            if (model, key_idx) in _EXHAUSTED_MODEL_KEYS:
+                continue
+            for attempt in range(len(_BACKOFF_503_SEC) + 1):
+                try:
+                    client = _make_client(key)
+                    resp = client.models.generate_content(
+                        model=model,
+                        contents=contents,
+                        config=tts_config,
+                    )
+                    audio_bytes = _extract_audio_bytes(resp, model)
+                    _write_trimmed_tts_wav(audio_bytes, out_wav)
+                    if model != _STICKY_TTS_MODEL:
+                        _STICKY_TTS_MODEL = model
+                        if model != TTS_PRIMARY_MODEL:
+                            print(f"[VoiceEngine] Sticky TTS fallback activated: {model}")
+                    return ("ok", True)
+                except Exception as err:
+                    if _is_400_invalid_argument(err):
+                        print(f"[TTS] Multi-part speech_metadata rejected (400) on {model} -> falling back to per-beat TTS")
+                        return ("fallback_400", False)
+                    if _is_daily_quota_429(err):
+                        _EXHAUSTED_MODEL_KEYS.add((model, key_idx))
+                        print(f"[TTS] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
+                        break
+                    if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
+                        wait_s = _sleep_503_backoff(attempt)
+                        print(f"[TTS] {model} key#{key_idx} 503 unavailable -> backing off {wait_s}s")
+                        continue
+                    if _is_http_or_sdk_error(err):
+                        print(f"[TTS] {model} key#{key_idx} error: {_format_sdk_error(err)[:160]}")
+                    else:
+                        print(f"[VoiceEngine] TTS multipart error ({model}, key #{key_idx}): {_format_sdk_error(err)}")
+                        print(traceback.format_exc())
+                    if _is_model_unavailable_error(err):
+                        break
+                    break
+    return ("failed", False)
 
 
 def _synth_tts_beat(
@@ -369,61 +555,39 @@ def _synth_tts_beat(
 
     for model in models:
         for key_idx, key in enumerate(keys, start=1):
-            try:
-                client = _make_client(key)
-                resp = client.models.generate_content(
-                    model=model,
-                    contents=contents,
-                    config=tts_config,
-                )
-                audio_bytes = None
-                for cand in resp.candidates or []:
-                    for part in (cand.content.parts if cand.content else []) or []:
-                        inline = getattr(part, "inline_data", None)
-                        if inline and getattr(inline, "data", None):
-                            data = inline.data
-                            audio_bytes = base64.b64decode(data) if isinstance(data, str) else bytes(data)
-                            break
-                    if audio_bytes:
+            if (model, key_idx) in _EXHAUSTED_MODEL_KEYS:
+                continue
+            for attempt in range(len(_BACKOFF_503_SEC) + 1):
+                try:
+                    client = _make_client(key)
+                    resp = client.models.generate_content(
+                        model=model,
+                        contents=contents,
+                        config=tts_config,
+                    )
+                    audio_bytes = _extract_audio_bytes(resp, model)
+                    _write_trimmed_tts_wav(audio_bytes, out_wav)
+                    if model != _STICKY_TTS_MODEL:
+                        _STICKY_TTS_MODEL = model
+                        if model != TTS_PRIMARY_MODEL:
+                            print(f"[VoiceEngine] Sticky TTS fallback activated: {model}")
+                    return True
+                except Exception as err:
+                    if _is_daily_quota_429(err):
+                        _EXHAUSTED_MODEL_KEYS.add((model, key_idx))
+                        print(f"[TTS] key#{key_idx} daily quota exhausted (429) on {model} -> skipping for rest of run; switching to next key")
                         break
-                if not audio_bytes:
-                    raise RuntimeError(f"{model} returned empty audio payload")
-
-                raw_tmp = out_wav.with_suffix(".raw.wav")
-                if audio_bytes[:4] == b"RIFF":
-                    raw_tmp.write_bytes(audio_bytes)
-                else:
-                    with wave.open(str(raw_tmp), "wb") as wf:
-                        wf.setnchannels(1)
-                        wf.setsampwidth(2)
-                        wf.setframerate(24000)
-                        wf.writeframes(audio_bytes)
-
-                # Safe silence trim: start_silence=0.04 preserves leading/trailing consonant edges
-                subprocess.run(
-                    [
-                        "ffmpeg", "-y", "-i", str(raw_tmp),
-                        "-af",
-                        "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
-                        "areverse,"
-                        "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak:start_silence=0.04,"
-                        "areverse",
-                        "-ar", str(SAMPLE_RATE), "-ac", "1", str(out_wav),
-                    ],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-                raw_tmp.unlink(missing_ok=True)
-                if model != _STICKY_TTS_MODEL:
-                    _STICKY_TTS_MODEL = model
-                    if model != TTS_PRIMARY_MODEL:
-                        print(f"[VoiceEngine] Sticky TTS fallback activated: {model}")
-                return True
-            except Exception as err:
-                print(f"[VoiceEngine] TTS error ({model}, key #{key_idx}): {_format_sdk_error(err)}")
-                print(traceback.format_exc())
-                if _is_model_unavailable_error(err):
+                    if _is_503_unavailable(err) and attempt < len(_BACKOFF_503_SEC):
+                        wait_s = _sleep_503_backoff(attempt)
+                        print(f"[TTS] {model} key#{key_idx} 503 unavailable -> backing off {wait_s}s")
+                        continue
+                    if _is_http_or_sdk_error(err):
+                        print(f"[TTS] {model} key#{key_idx} error: {_format_sdk_error(err)[:160]}")
+                    else:
+                        print(f"[VoiceEngine] TTS error ({model}, key #{key_idx}): {_format_sdk_error(err)}")
+                        print(traceback.format_exc())
+                    if _is_model_unavailable_error(err):
+                        break
                     break
     return False
 
@@ -685,29 +849,37 @@ def synthesize_short_voiceover(
     if not beats:
         return None
 
+    voice_path = Path(out_voice_wav)
     with tempfile.TemporaryDirectory(prefix="aniguide_tts_") as tmpdir:
         tmp_path = Path(tmpdir)
+        status, ok = _synth_tts_multipart(beats, voice_path)
         beat_wavs: list[tuple[dict[str, Any], Path, float]] = []
-        for idx, beat in enumerate(beats):
-            b_wav = tmp_path / f"beat_{idx}.wav"
-            ok = _synth_tts_beat(
-                beat["spoken_text"],
-                beat["speech_metadata"]["style"],
-                b_wav,
-            )
-            if not ok:
-                print(f"[VoiceEngine] Failed synthesizing beat {idx}; falling back to music-only reel.")
+        if not ok:
+            if status != "fallback_400":
+                print("[VoiceEngine] Failed synthesizing multi-part voiceover; falling back to music-only reel.")
                 return None
-            beat_wavs.append((beat, b_wav, _wav_duration(b_wav)))
+            for idx, beat in enumerate(beats):
+                b_wav = tmp_path / f"beat_{idx}.wav"
+                b_ok = _synth_tts_beat(
+                    beat["spoken_text"],
+                    beat["speech_metadata"]["style"],
+                    b_wav,
+                )
+                if not b_ok:
+                    print(f"[VoiceEngine] Failed synthesizing beat {idx}; falling back to music-only reel.")
+                    return None
+                beat_wavs.append((beat, b_wav, _wav_duration(b_wav)))
+            _concat_beats_to_voice(beat_wavs, voice_path)
 
-        voice_path = Path(out_voice_wav)
-        _concat_beats_to_voice(beat_wavs, voice_path)
         duration = _wav_duration(voice_path)
 
         _ensure_full_display_text(beats)
         words = _align_with_faster_whisper(voice_path, beats)
         align_mode = "faster-whisper"
         if not words:
+            if not beat_wavs:
+                per_dur = duration / max(1, len(beats))
+                beat_wavs = [(b, voice_path, per_dur) for b in beats]
             words = _align_proportional(beat_wavs)
             align_mode = "proportional"
 
