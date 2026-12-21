@@ -389,6 +389,37 @@
         "youtube": true,
         "youtube_id": "Zk-0uZb0ChM"
       }
+    ],
+    "2026-12-21": [
+      {
+        "id": 138260,
+        "anilist_id": 138260,
+        "canonical_titles": [
+          "link click troubles of ordinary people",
+          "shiguang dailiren xiaoyao sanren de weituo",
+          "shiguang daliren special",
+          "link click special",
+          "shiguang daliren tebie pian"
+        ],
+        "date": "2026-12-21",
+        "date_ist": "2026-12-21",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Link Click: Troubles of Ordinary People",
+        "genres": "Comedy",
+        "score": 61,
+        "synopsis": "Chibi-style special episode of Shiguang Dailiren.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_138260_20261221.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_138260_20261221.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -422,11 +453,106 @@
   "104660": "2026-12-20",
   "138072": "2026-12-20",
   "_recent_bgm": [
-    "bgm6.mp3",
     "bgm2.mp3",
+    "bgm6.mp3",
     "bgm1.mp3"
   ],
   "86952": "2026-12-20",
   "101315": "2026-12-20",
-  "30756": "2026-12-20"
+  "30756": "2026-12-20",
+  "31303": "2026-12-21",
+  "107987": "2026-12-21",
+  "69325": "2026-12-21",
+  "_shorts_posts": {
+    "2026-12-21": [
+      {
+        "id": 21087,
+        "anilist_id": 21087,
+        "canonical_titles": [
+          "one punch man",
+          "opm",
+          "wanpanman",
+          "jagoan sekali pukul",
+          "nh t quy n nh n"
+        ],
+        "date": "2026-12-21",
+        "date_ist": "2026-12-21",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "One-Punch Man",
+        "genres": "Action, Comedy, Sci-Fi",
+        "score": 82,
+        "synopsis": "Saitama has a rather peculiar hobby, being a superhero, but despite his heroic deeds and superhuman abilities, a shadow looms over his life.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=21087&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_21087_20261221.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_21087_20261221.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 167152,
+        "anilist_id": 167152,
+        "canonical_titles": [
+          "sentenced to be a hero",
+          "yuusha kei ni shosu choubatsu yuusha 9004 tai keimu kiroku",
+          "9004"
+        ],
+        "date": "2026-12-21",
+        "date_ist": "2026-12-21",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Sentenced to Be a Hero",
+        "genres": "Action, Drama, Fantasy",
+        "score": 80,
+        "synopsis": "In a world where heroism is a punishment, Xylo Forbartz, a condemned goddess killer, battles endless hordes of monstrous abominations as part of Penal...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=167152&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_167152_20261221.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_167152_20261221.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 138260,
+        "anilist_id": 138260,
+        "canonical_titles": [
+          "link click troubles of ordinary people",
+          "shiguang dailiren xiaoyao sanren de weituo",
+          "shiguang daliren special",
+          "link click special",
+          "shiguang daliren tebie pian"
+        ],
+        "date": "2026-12-21",
+        "date_ist": "2026-12-21",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Link Click: Troubles of Ordinary People",
+        "genres": "Comedy",
+        "score": 61,
+        "synopsis": "Chibi-style special episode of Shiguang Dailiren.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_138260_20261221.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_138260_20261221.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "21087": "2026-12-21",
+  "167152": "2026-12-21",
+  "138260": "2026-12-21"
 }
