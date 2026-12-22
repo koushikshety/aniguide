@@ -390,7 +390,40 @@
         "youtube_id": "Zk-0uZb0ChM"
       }
     ],
-    "2026-12-21": []
+    "2026-12-21": [],
+    "2026-12-22": [
+      {
+        "id": 156087,
+        "anilist_id": 156087,
+        "format": "ONA",
+        "canonical_titles": [
+          "don t give up",
+          "wuliao jiu wanjie",
+          "wuliao jiu hui si",
+          "boredom causes death",
+          "kalau bosan akhiri saja",
+          "kono koi de hanaji wo tomete"
+        ],
+        "date": "2026-12-22",
+        "date_ist": "2026-12-22",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Don't Give Up!",
+        "genres": "Comedy, Romance, Sci-Fi",
+        "score": 65,
+        "synopsis": "Men Ke, an ordinary office worker, spent the first half of her life being bored, but in the second half of her life, she was faced with a situation where...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_156087_20261222.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_156087_20261222.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
   },
   "111189": "2026-12-12",
   "101557": "2026-12-12",
@@ -423,9 +456,9 @@
   "104660": "2026-12-20",
   "138072": "2026-12-20",
   "_recent_bgm": [
+    "bgm19.mp3",
     "bgm13.mp3",
-    "bgm14.mp3",
-    "bgm1.mp3"
+    "bgm17.mp3"
   ],
   "86952": "2026-12-20",
   "101315": "2026-12-20",
@@ -518,6 +551,96 @@
         "youtube": true,
         "youtube_id": "ewFZQX0NtqM"
       }
+    ],
+    "2026-12-22": [
+      {
+        "id": 200929,
+        "anilist_id": 200929,
+        "format": "MOVIE",
+        "canonical_titles": [
+          "the apothecary diaries the late lady s treasure",
+          "kusuriya no hitorigoto bouhi no hihou",
+          "the apothecary diaries movie",
+          "di rios de uma apotec ria o tesouro da falecida dama"
+        ],
+        "date": "2026-12-22",
+        "date_ist": "2026-12-22",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "The Apothecary Diaries: The Late Lady’s Treasure",
+        "genres": "Drama, Mystery",
+        "score": 77,
+        "synopsis": "The curtains rise on a new mystery surrounding a secret treasure hidden in a city on the water. The emperor gives Jinshi an order.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=200929&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_200929_20261222.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_200929_20261222.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 202957,
+        "anilist_id": 202957,
+        "format": "TV",
+        "canonical_titles": [
+          "star detective precure",
+          "meitantei precure",
+          "tanpre"
+        ],
+        "date": "2026-12-22",
+        "date_ist": "2026-12-22",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Star Detective Precure!",
+        "genres": "Mahou Shoujo, Mystery",
+        "score": 76,
+        "synopsis": "Anna Akechi is a second-year junior high student living in Makoto Mirai Town.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=202957&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_202957_20261222.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_202957_20261222.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 156087,
+        "anilist_id": 156087,
+        "format": "ONA",
+        "canonical_titles": [
+          "don t give up",
+          "wuliao jiu wanjie",
+          "wuliao jiu hui si",
+          "boredom causes death",
+          "kalau bosan akhiri saja",
+          "kono koi de hanaji wo tomete"
+        ],
+        "date": "2026-12-22",
+        "date_ist": "2026-12-22",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Don't Give Up!",
+        "genres": "Comedy, Romance, Sci-Fi",
+        "score": 65,
+        "synopsis": "Men Ke, an ordinary office worker, spent the first half of her life being bored, but in the second half of her life, she was faced with a situation where...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_156087_20261222.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_156087_20261222.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "21087": "2026-12-21",
@@ -551,6 +674,32 @@
         "title": "ACT-AGE",
         "sent_at_ist": "2026-12-21T21:51:13.812570+05:30"
       }
+    ],
+    "2026-12-22": [
+      {
+        "date_ist": "2026-12-22",
+        "anilist_id": 85395,
+        "category": "jp_anime",
+        "message_id": 222,
+        "title": "Cheeky Brat",
+        "sent_at_ist": "2026-12-22T09:01:45.231702+05:30"
+      },
+      {
+        "date_ist": "2026-12-22",
+        "anilist_id": 105577,
+        "category": "jp_anime",
+        "message_id": 223,
+        "title": "Giji Harem",
+        "sent_at_ist": "2026-12-22T09:01:47.444488+05:30"
+      },
+      {
+        "date_ist": "2026-12-22",
+        "anilist_id": 156087,
+        "category": "cn_donghua",
+        "message_id": null,
+        "title": "Don't Give Up! (Donghua)",
+        "sent_at_ist": "2026-12-22T09:07:20.206458+05:30"
+      }
     ]
   },
   "86265": "2026-12-21",
@@ -558,5 +707,11 @@
   "86279": "2026-12-21",
   "105263": "2026-12-21",
   "101942": "2026-12-21",
-  "105641": "2026-12-21"
+  "105641": "2026-12-21",
+  "85395": "2026-12-22",
+  "105577": "2026-12-22",
+  "30481": "2026-12-22",
+  "200929": "2026-12-22",
+  "202957": "2026-12-22",
+  "156087": "2026-12-22"
 }
