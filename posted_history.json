@@ -577,10 +577,10 @@
         "reel_file": "reels/jp_anime_200929_20261222.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_200929_20261222.mp4",
         "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18090112853568630",
+        "youtube": true,
+        "youtube_id": "1W_MeQslyc8"
       },
       {
         "id": 202957,
@@ -605,10 +605,10 @@
         "reel_file": "reels/jp_anime_202957_20261222.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_202957_20261222.mp4",
         "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "17916318813670324",
+        "youtube": true,
+        "youtube_id": "407a1Vi-9mo"
       },
       {
         "id": 156087,
@@ -636,10 +636,10 @@
         "reel_file": "reels/donghua_156087_20261222.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_156087_20261222.mp4",
         "telegram": true,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "17878925484639170",
+        "youtube": true,
+        "youtube_id": "ybuLt1tiH3A"
       }
     ]
   },
