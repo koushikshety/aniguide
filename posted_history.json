@@ -694,10 +694,10 @@
         "reel_file": "reels/jp_anime_221222_20261223.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_221222_20261223.mp4",
         "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18144221203537890",
+        "youtube": true,
+        "youtube_id": "_Oy4LkOnWak"
       },
       {
         "id": 213658,
@@ -748,10 +748,10 @@
         "reel_file": "reels/donghua_98863_20261223.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_98863_20261223.mp4",
         "telegram": true,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "17905749657612937",
+        "youtube": true,
+        "youtube_id": "Zouwo31_G0c"
       }
     ]
   },
