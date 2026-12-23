@@ -423,6 +423,35 @@
         "youtube": false,
         "youtube_id": ""
       }
+    ],
+    "2026-12-23": [
+      {
+        "id": 98863,
+        "anilist_id": 98863,
+        "format": "ONA",
+        "canonical_titles": [
+          "shuangsheng lingtan",
+          "twin spirit detectives"
+        ],
+        "date": "2026-12-23",
+        "date_ist": "2026-12-23",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Shuangsheng Lingtan",
+        "genres": "Drama, Mystery, Psychological",
+        "score": 65,
+        "synopsis": "Twin detectives Xiaotu and Xiaohu set up a business that specializes in dealing with supernatural occurrences.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_98863_20261223.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_98863_20261223.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -456,9 +485,9 @@
   "104660": "2026-12-20",
   "138072": "2026-12-20",
   "_recent_bgm": [
-    "bgm19.mp3",
-    "bgm13.mp3",
-    "bgm17.mp3"
+    "bgm16.mp3",
+    "bgm18.mp3",
+    "bgm13.mp3"
   ],
   "86952": "2026-12-20",
   "101315": "2026-12-20",
@@ -641,6 +670,89 @@
         "youtube": true,
         "youtube_id": "ybuLt1tiH3A"
       }
+    ],
+    "2026-12-23": [
+      {
+        "id": 221222,
+        "anilist_id": 221222,
+        "format": "MOVIE",
+        "canonical_titles": [
+          "window between us",
+          "mado"
+        ],
+        "date": "2026-12-23",
+        "date_ist": "2026-12-23",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Window between us",
+        "genres": "Supernatural",
+        "score": 80,
+        "synopsis": "“The Window is about to open. Take a good look at the world.” A place called Asia, 200 million kilometers from home.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=221222&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_221222_20261223.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_221222_20261223.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 213658,
+        "anilist_id": 213658,
+        "format": "TV",
+        "canonical_titles": [
+          "ace of the diamond act ii second season",
+          "diamond no ace act ii second season"
+        ],
+        "date": "2026-12-23",
+        "date_ist": "2026-12-23",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Ace of the Diamond act II -Second Season-",
+        "genres": "Sports",
+        "score": 83,
+        "synopsis": "Sequel to Diamond no Ace act II: Second Season .",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=213658&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_213658_20261223.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_213658_20261223.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 98863,
+        "anilist_id": 98863,
+        "format": "ONA",
+        "canonical_titles": [
+          "shuangsheng lingtan",
+          "twin spirit detectives"
+        ],
+        "date": "2026-12-23",
+        "date_ist": "2026-12-23",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Shuangsheng Lingtan",
+        "genres": "Drama, Mystery, Psychological",
+        "score": 65,
+        "synopsis": "Twin detectives Xiaotu and Xiaohu set up a business that specializes in dealing with supernatural occurrences.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_98863_20261223.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_98863_20261223.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "21087": "2026-12-21",
@@ -700,6 +812,32 @@
         "title": "Don't Give Up! (Donghua)",
         "sent_at_ist": "2026-12-22T09:07:20.206458+05:30"
       }
+    ],
+    "2026-12-23": [
+      {
+        "date_ist": "2026-12-23",
+        "anilist_id": 85226,
+        "category": "jp_anime",
+        "message_id": 227,
+        "title": "Inuyashiki",
+        "sent_at_ist": "2026-12-23T09:01:25.710978+05:30"
+      },
+      {
+        "date_ist": "2026-12-23",
+        "anilist_id": 107279,
+        "category": "jp_anime",
+        "message_id": 228,
+        "title": "Aoashi",
+        "sent_at_ist": "2026-12-23T09:01:27.681626+05:30"
+      },
+      {
+        "date_ist": "2026-12-23",
+        "anilist_id": 98863,
+        "category": "cn_donghua",
+        "message_id": null,
+        "title": "Shuangsheng Lingtan (Donghua)",
+        "sent_at_ist": "2026-12-23T09:06:34.667018+05:30"
+      }
     ]
   },
   "86265": "2026-12-21",
@@ -713,5 +851,11 @@
   "30481": "2026-12-22",
   "200929": "2026-12-22",
   "202957": "2026-12-22",
-  "156087": "2026-12-22"
+  "156087": "2026-12-22",
+  "85226": "2026-12-23",
+  "107279": "2026-12-23",
+  "117620": "2026-12-23",
+  "221222": "2026-12-23",
+  "213658": "2026-12-23",
+  "98863": "2026-12-23"
 }
