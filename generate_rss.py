@@ -702,13 +702,10 @@ def create_reel_video(
         else:
             total_dur = 12.0
 
-        # Card swaps every ~2.6s (within 2.2-3.2s rhythm) + 0.15s brightness punch on hook & turn
-        seg_dur = 2.6
-        cut_times = []
-        t_cur = seg_dur
-        while t_cur < total_dur - 1.0:
-            cut_times.append(round(t_cur, 2))
-            t_cur += seg_dur
+        # Decouple visual card pacing: evenly distribute total_dur across balanced 2.4s-3.6s cards
+        card_schedule = compute_balanced_card_schedule(total_dur, target_card_sec=3.0, min_cards=5)
+        seg_dur = card_schedule[0][1] if card_schedule else 3.0
+        cut_times = [round(t0, 3) for t0, _ in card_schedule[1:]]
 
         turn_t = round(total_dur * 0.50, 2)
         cta_t = round(max(turn_t + 2.0, total_dur * 0.80), 2)
@@ -1178,7 +1175,7 @@ def build_rss(items, history):
     xml_items = []
 
     for idx, m in enumerate(items, start=1):
-        title = sanitize_text(m["title"].get("english") or m["title"].get("romaji") or "Top Manga")
+        title = sanitize_text(pick_english_friendly_title(m, fallback="Top Manga"))
         raw_img = m["coverImage"].get("extraLarge") or m["coverImage"].get("large") or ""
         genres = sanitize_text(", ".join((m.get("genres") or [])[:3]))
         score = m.get("averageScore")
@@ -1429,6 +1426,35 @@ def format_display_title(title):
         else:
             out.append(low)
     return " ".join(out)
+
+
+def pick_english_friendly_title(media, fallback="Unknown"):
+    """Prefer AniList title.english, else clean ASCII English synonym, else romaji, with Title Case."""
+    t = (media or {}).get("title") or {}
+    eng = (t.get("english") or "").strip()
+    if eng:
+        return format_display_title(eng)
+    for syn in (media or {}).get("synonyms") or []:
+        s = re.sub(r"\s+", " ", str(syn or "")).strip()
+        if len(s) >= 4 and all(ord(c) < 128 for c in s) and re.search(r"[A-Za-z]", s):
+            return format_display_title(s)
+    romaji = (t.get("romaji") or "").strip()
+    return format_display_title(romaji or fallback)
+
+
+def compute_balanced_card_schedule(final_duration, target_card_sec=3.0, min_cards=5):
+    """Decouple visual card pacing from caption/beat drift (2.4s-3.6s per card across final_duration)."""
+    total = max(2.4, float(final_duration))
+    card_count = max(min_cards, int(round(total / target_card_sec)))
+    if total < min_cards * 2.4:
+        card_count = max(1, int(total // 2.4))
+    seg = total / card_count
+    schedule = []
+    for idx in range(card_count):
+        t0 = round(idx * seg, 3)
+        t1 = round(total, 3) if idx == card_count - 1 else round((idx + 1) * seg, 3)
+        schedule.append((t0, max(0.4, round(t1 - t0, 3))))
+    return schedule
 
 
 def is_upcoming_movie(media):
@@ -1682,7 +1708,7 @@ def prepare_daily_jp_anime_shorts(history):
     for m in items:
         if m.get("countryOfOrigin") != "JP":
             continue
-        title = sanitize_text((m.get("title") or {}).get("english") or (m.get("title") or {}).get("romaji") or "Top Anime")
+        title = sanitize_text(pick_english_friendly_title(m, fallback="Top Anime"))
         genres = sanitize_text(", ".join((m.get("genres") or ["Action", "Adventure"])[:3]))
         score = m.get("averageScore") or 80
         short_desc = clean_hook_sentence(m.get("description") or "", max_chars=155)

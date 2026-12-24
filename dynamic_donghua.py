@@ -31,6 +31,7 @@ from generate_rss import (
     is_queued_entry_blocked,
     is_recently_posted,
     load_history,
+    pick_english_friendly_title,
     record_telegram_post,
     sanitize_text,
     save_history,
@@ -93,7 +94,7 @@ def _generate_donghua_reel(item, reel_path, history=None):
         return False
 
     os.makedirs(REELS_DIR, exist_ok=True)
-    title = sanitize_text((item.get("title") or {}).get("english") or (item.get("title") or {}).get("romaji") or "Top Donghua")
+    title = sanitize_text(pick_english_friendly_title(item, fallback="Top Donghua"))
     genres = sanitize_text(", ".join((item.get("genres") or ["Action", "Fantasy"])[:3]))
     score = item.get("averageScore") or 80
     short_desc = clean_hook_sentence(item.get("description") or "", max_chars=155)
@@ -262,7 +263,7 @@ def update_daily_donghua(post_to_telegram_fn=None):
     keep_reel_paths = set()
 
     for m in items:
-        title = sanitize_text(m["title"].get("english") or m["title"].get("romaji") or "Top Donghua")
+        title = sanitize_text(pick_english_friendly_title(m, fallback="Top Donghua"))
         genres = sanitize_text(", ".join((m.get("genres") or ["Action", "Fantasy"])[:3]))
         score = m.get("averageScore") or 80
         raw_desc = re.sub(r"<[^>]+>", "", m.get("description") or "")

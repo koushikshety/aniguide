@@ -17,6 +17,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -644,6 +645,9 @@ def _extract_audio_bytes(resp: Any, model: str) -> bytes:
     raise RuntimeError(f"{model} returned empty audio payload")
 
 
+_LAST_TTS_FINISH_REASON: str | None = None
+
+
 def _synth_tts_multipart(
     beats: list[dict[str, Any]],
     out_wav: Path,
@@ -653,7 +657,8 @@ def _synth_tts_multipart(
 
     Returns ("ok", True), ("fallback_400", False), or ("failed", False).
     """
-    global _STICKY_TTS_MODEL, _TTS_RR_IDX
+    global _STICKY_TTS_MODEL, _TTS_RR_IDX, _LAST_TTS_FINISH_REASON
+    _LAST_TTS_FINISH_REASON = None
     keys = get_gemini_keys()
     if not keys:
         return ("failed", False)
@@ -686,6 +691,10 @@ def _synth_tts_multipart(
                         contents=contents,
                         config=tts_config,
                     )
+                    for cand in getattr(resp, "candidates", []) or []:
+                        fr = getattr(cand, "finish_reason", None)
+                        if fr is not None:
+                            _LAST_TTS_FINISH_REASON = str(fr)
                     audio_bytes = _extract_audio_bytes(resp, model)
                     _write_trimmed_tts_wav(audio_bytes, out_wav)
                     if model != _STICKY_TTS_MODEL:
@@ -761,6 +770,10 @@ def _synth_tts_beat(
                         contents=contents,
                         config=tts_config,
                     )
+                    for cand in getattr(resp, "candidates", []) or []:
+                        fr = getattr(cand, "finish_reason", None)
+                        if fr is not None:
+                            _LAST_TTS_FINISH_REASON = str(fr)
                     audio_bytes = _extract_audio_bytes(resp, model)
                     _write_trimmed_tts_wav(audio_bytes, out_wav)
                     if model != _STICKY_TTS_MODEL:
@@ -884,11 +897,175 @@ def _ensure_full_display_text(beats: list[dict[str, Any]]) -> None:
             b["display_text"] = _clean_spoken_for_display(sp)
 
 
+def _norm_tok(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def _distribute_by_char_weight(tokens: list[str], t_start: float, t_end: float) -> list[tuple[float, float]]:
+    """Distribute tokens proportionally by character weight across [t_start, t_end]."""
+    if not tokens:
+        return []
+    span = max(0.06 * len(tokens), t_end - t_start)
+    weights = [max(1.0, float(len(_norm_tok(tok)))) + 1.5 for tok in tokens]
+    total_w = sum(weights) or 1.0
+    out: list[tuple[float, float]] = []
+    cur = t_start
+    for wt in weights:
+        dur = span * (wt / total_w)
+        out.append((cur, cur + dur))
+        cur += dur
+    return out
+
+
+def enforce_non_overlapping_captions(
+    words: list[dict[str, Any]],
+    max_dur: float = 1.5,
+) -> list[dict[str, Any]]:
+    """Hard non-overlap ASS invariant: sort, clamp start >= prev_end, clamp dur in [0.06, 1.5s]."""
+    if not words:
+        return []
+    indexed = sorted(
+        enumerate(words),
+        key=lambda pair: (max(0.0, float(pair[1].get("s", pair[1].get("start", 0.0)))), pair[0]),
+    )
+    cleaned: list[dict[str, Any]] = []
+    prev_end = 0.0
+    for _, ev in indexed:
+        tok = str(ev.get("w", ev.get("word", ""))).strip()
+        if not tok:
+            continue
+        raw_s = float(ev.get("s", ev.get("start", 0.0)))
+        raw_e = float(ev.get("e", ev.get("end", raw_s + 0.06)))
+        start = round(max(0.0, raw_s, prev_end), 3)
+        word_end = max(start + 0.06, round(raw_e, 3))
+        end = round(min(word_end, start + max_dur), 3)
+        if end < start + 0.06:
+            end = round(start + 0.06, 3)
+        prev_end = end
+        cleaned.append({"w": tok, "s": start, "e": end})
+
+    for i in range(len(cleaned) - 1):
+        assert cleaned[i]["e"] <= cleaned[i + 1]["s"], (
+            f"ASS overlap invariant violated at {i}: {cleaned[i]['e']} > {cleaned[i + 1]['s']}"
+        )
+    return cleaned
+
+
+def _transcribe_whisper_words(voice_wav: Path, initial_prompt: str | None = None) -> list[tuple[str, float, float]]:
+    """Run faster-whisper (`small.en`, vad_filter=False) once and flatten to (word, start, end) tuples."""
+    try:
+        model = _get_whisper_model()
+        audio_np = _load_audio_16k(voice_wav)
+        if audio_np.size == 0:
+            return []
+        segments, _info = model.transcribe(
+            audio_np,
+            word_timestamps=True,
+            vad_filter=False,
+            language="en",
+            initial_prompt=initial_prompt,
+        )
+        recognized: list[tuple[str, float, float]] = []
+        for seg in segments:
+            for w in seg.words or []:
+                parts = tokenize_display_words(w.word or "")
+                if not parts:
+                    continue
+                ws = max(0.0, float(w.start))
+                we = max(ws + 0.04, float(w.end))
+                if len(parts) == 1:
+                    recognized.append((parts[0], ws, we))
+                else:
+                    step = (we - ws) / len(parts)
+                    for k, p in enumerate(parts):
+                        recognized.append((p, ws + k * step, ws + (k + 1) * step))
+        return recognized
+    except Exception as err:
+        print(f"[VoiceEngine] faster-whisper transcribe fallback: {err}")
+        return []
+
+
+def detect_tts_truncation(
+    beats: list[dict[str, Any]],
+    recognized: list[tuple[str, float, float]],
+    finish_reason: str | None = None,
+) -> tuple[bool, int]:
+    """Check finish_reason + Whisper word count + CTA tail presence. Return (is_truncated, resume_beat_idx)."""
+    if len(beats) <= 1:
+        return (False, 0)
+    _ensure_full_display_text(beats)
+    expected_tokens: list[str] = []
+    beat_ranges: list[tuple[int, int]] = []
+    for b in beats:
+        toks = tokenize_display_words(b.get("display_text") or b.get("spoken_text") or "")
+        s_idx = len(expected_tokens)
+        expected_tokens.extend(toks)
+        beat_ranges.append((s_idx, len(expected_tokens)))
+
+    if not expected_tokens:
+        return (False, 0)
+
+    fr_upper = str(finish_reason or "").upper()
+    hit_max_tokens = "MAX_TOKENS" in fr_upper
+    low_coverage = len(recognized) < 0.82 * len(expected_tokens)
+
+    last_s, last_e = beat_ranges[-1]
+    cta_norm = {_norm_tok(t) for t in expected_tokens[last_s:last_e] if len(_norm_tok(t)) >= 3}
+    tail_start = max(0, int(len(recognized) * 0.65))
+    tail_norm = {_norm_tok(w[0]) for w in recognized[tail_start:]}
+    cta_missing = bool(cta_norm) and len(cta_norm & tail_norm) == 0
+
+    if not (hit_max_tokens or low_coverage or cta_missing):
+        return (False, len(beats))
+
+    d_norm = [_norm_tok(t) for t in expected_tokens]
+    w_norm = [_norm_tok(w[0]) for w in recognized]
+    sm = SequenceMatcher(None, d_norm, w_norm, autojunk=False)
+    last_matched_d = -1
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal" and i2 > i1:
+            last_matched_d = max(last_matched_d, i2 - 1)
+
+    resume_idx = len(beats) - 1
+    for b_idx, (bs, be) in enumerate(beat_ranges):
+        if last_matched_d < be - 1:
+            resume_idx = max(1, b_idx) if last_matched_d >= 0 else 0
+            break
+    resume_idx = min(resume_idx, len(beats) - 1)
+    print(
+        f"[VoiceEngine] TTS truncation detected (finish_reason={finish_reason}, "
+        f"whisper={len(recognized)}/{len(expected_tokens)}, cta_missing={cta_missing}); "
+        f"synthesizing remaining beats [{resume_idx}..{len(beats) - 1}] in 1 follow-up call."
+    )
+    return (True, resume_idx)
+
+
+def _concat_wavs_with_silence(wav_a: Path, wav_b: Path, out_wav: Path, silence_sec: float = 0.18) -> None:
+    """Concatenate two WAVs cleanly with a 0.18s silence bridge via ffmpeg."""
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", str(wav_a),
+        "-i", str(wav_b),
+        "-filter_complex",
+        f"[0:a]aresample=24000,aformat=sample_fmts=s16:channel_layouts=mono[a0];"
+        f"aevalsrc=0:d={silence_sec:.3f}:s=24000:c=mono[sil];"
+        f"[1:a]aresample=24000,aformat=sample_fmts=s16:channel_layouts=mono[a1];"
+        f"[a0][sil][a1]concat=n=3:v=0:a=1[out]",
+        "-map", "[out]",
+        "-c:a", "pcm_s16le",
+        str(out_wav),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"ffmpeg silence concat failed: {res.stderr[-300:]}")
+
+
 def _align_with_faster_whisper(
     voice_wav: Path,
     beats: list[dict[str, Any]],
+    recognized: list[tuple[str, float, float]] | None = None,
 ) -> list[dict[str, Any]] | None:
-    """Run faster-whisper (small.en) for word timestamps and align back to display_text tokens."""
+    """Direct Whisper-anchored monotonic alignment with <60% / >1.8s sanity guards."""
     _ensure_full_display_text(beats)
     display_tokens = [
         tok
@@ -899,77 +1076,103 @@ def _align_with_faster_whisper(
         return None
 
     try:
-        model = _get_whisper_model()
-        audio_np = _load_audio_16k(voice_wav)
-        if audio_np.size == 0:
-            return None
-        segments, _info = model.transcribe(
-            audio_np,
-            word_timestamps=True,
-            language="en",
-            initial_prompt=" ".join(display_tokens),
-        )
-        recognized: list[tuple[str, float, float]] = []
-        for seg in segments:
-            for w in seg.words or []:
-                parts = tokenize_display_words(w.word or "")
-                if not parts:
-                    continue
-                ws = float(w.start)
-                we = max(ws + 0.04, float(w.end))
-                if len(parts) == 1:
-                    recognized.append((parts[0].lower(), ws, we))
-                else:
-                    step = (we - ws) / len(parts)
-                    for k, p in enumerate(parts):
-                        recognized.append((p.lower(), ws + k * step, ws + (k + 1) * step))
-        if len(recognized) < max(3, int(len(display_tokens) * 0.4)):
-            return None
+        if recognized is None:
+            recognized = _transcribe_whisper_words(voice_wav, initial_prompt=" ".join(display_tokens))
+        total_dur = _wav_duration(voice_wav)
+        speech_start = max(0.0, float(recognized[0][1])) if recognized else 0.0
+        speech_end = min(max(total_dur, 0.4), float(recognized[-1][2])) if recognized else max(total_dur, 0.4)
+        if speech_end <= speech_start + 0.1:
+            speech_start = 0.0
+            speech_end = max(total_dur, 0.4)
 
-        disp_lower = [t.lower() for t in display_tokens]
-        rec_lower = [r[0] for r in recognized]
+        if len(recognized) < max(3, int(len(display_tokens) * 0.60)):
+            print(
+                f"[VoiceEngine] Whisper coverage low ({len(recognized)}/{len(display_tokens)} < 60%); "
+                f"distributing proportionally across [{speech_start:.2f}s..{speech_end:.2f}s]."
+            )
+            spans = _distribute_by_char_weight(display_tokens, speech_start, speech_end)
+            raw = [{"w": tok, "s": s, "e": e} for tok, (s, e) in zip(display_tokens, spans)]
+            return enforce_non_overlapping_captions(raw, max_dur=1.5)
+
+        disp_lower = [_norm_tok(t) for t in display_tokens]
+        rec_lower = [_norm_tok(r[0]) for r in recognized]
         matcher = SequenceMatcher(None, disp_lower, rec_lower, autojunk=False)
 
-        aligned: list[tuple[float, float] | None] = [None] * len(display_tokens)
+        aligned: list[tuple[float, float, bool] | None] = [None] * len(display_tokens)
         for tag, i1, i2, j1, j2 in matcher.get_opcodes():
             if tag == "equal":
                 for k in range(i2 - i1):
-                    aligned[i1 + k] = (recognized[j1 + k][1], recognized[j1 + k][2])
+                    aligned[i1 + k] = (recognized[j1 + k][1], recognized[j1 + k][2], True)
             elif tag == "replace" and (i2 - i1) > 0 and (j2 - j1) > 0:
                 span_start = recognized[j1][1]
                 span_end = recognized[j2 - 1][2]
-                count = i2 - i1
-                step = max(0.08, (span_end - span_start) / count)
-                for k in range(count):
-                    s = span_start + k * step
-                    aligned[i1 + k] = (s, s + step)
+                spans = _distribute_by_char_weight(display_tokens[i1:i2], span_start, span_end)
+                for k, (s, e) in enumerate(spans):
+                    aligned[i1 + k] = (s, e, False)
 
-        total_dur = _wav_duration(voice_wav)
-        # Fill any unmatched slots by interpolating between neighbors
-        last_end = 0.05
-        for idx in range(len(aligned)):
-            if aligned[idx] is not None:
-                last_end = aligned[idx][1]
+        # Interpolate unmatched spans ONLY across [prev_anchor.end, next_anchor.start]
+        i = 0
+        while i < len(aligned):
+            if aligned[i] is not None:
+                i += 1
                 continue
-            next_start = total_dur
-            gap_count = 1
-            for j in range(idx + 1, len(aligned)):
-                if aligned[j] is not None:
-                    next_start = aligned[j][0]
-                    break
-                gap_count += 1
-            step = max(0.04, (next_start - last_end) / gap_count)
-            slot_end = min(total_dur, next_start, last_end + step)
-            if slot_end <= last_end:
-                slot_end = min(total_dur, last_end + 0.06)
-            aligned[idx] = (last_end, slot_end)
-            last_end = slot_end
+            j = i
+            while j < len(aligned) and aligned[j] is None:
+                j += 1
+            t_start = aligned[i - 1][1] if i > 0 and aligned[i - 1] else speech_start
+            t_end = aligned[j][0] if j < len(aligned) and aligned[j] else speech_end
+            if t_end <= t_start:
+                t_end = min(max(total_dur, speech_end), t_start + 0.18 * (j - i))
+            spans = _distribute_by_char_weight(display_tokens[i:j], t_start, t_end)
+            for k, (s, e) in enumerate(spans):
+                aligned[i + k] = (s, e, False)
+            i = j
 
-        return [
-            {"w": tok, "s": round(ts[0], 3), "e": round(max(ts[0] + 0.06, ts[1]), 3)}
+        # Sanity guard: if any single word exceeds 1.8s, warn and redistribute unmatched spans across speech bounds
+        if any((ts[1] - ts[0]) > 1.8 for ts in aligned if ts is not None):
+            print("[VoiceEngine] Alignment sanity guard triggered (word > 1.8s); redistributing unmatched spans across speech bounds.")
+            anchored_idx = [idx for idx, ts in enumerate(aligned) if ts and ts[2] and (ts[1] - ts[0]) <= 1.8]
+            if len(anchored_idx) < max(2, int(0.40 * len(display_tokens))):
+                spans = _distribute_by_char_weight(display_tokens, speech_start, speech_end)
+                raw = [{"w": tok, "s": s, "e": e} for tok, (s, e) in zip(display_tokens, spans)]
+                return enforce_non_overlapping_captions(raw, max_dur=1.5)
+            re_aligned: list[tuple[float, float] | None] = [
+                (aligned[idx][0], aligned[idx][1]) if (aligned[idx] and aligned[idx][2] and (aligned[idx][1] - aligned[idx][0]) <= 1.8) else None
+                for idx in range(len(display_tokens))
+            ]
+            anchored_dur = sum(x[1] - x[0] for x in re_aligned if x is not None)
+            unmatched_count = sum(1 for x in re_aligned if x is None)
+            avg_unmatched = max(0.12, min(0.55, (speech_end - speech_start - anchored_dur) / max(1, unmatched_count)))
+            i = 0
+            while i < len(re_aligned):
+                if re_aligned[i] is not None:
+                    i += 1
+                    continue
+                j = i
+                while j < len(re_aligned) and re_aligned[j] is None:
+                    j += 1
+                t_start = re_aligned[i - 1][1] if i > 0 and re_aligned[i - 1] else speech_start
+                t_end = re_aligned[j][0] if j < len(re_aligned) and re_aligned[j] else speech_end
+                if (t_end - t_start) > 1.8 * (j - i):
+                    if i == 0:
+                        t_start = max(speech_start, t_end - avg_unmatched * (j - i))
+                    else:
+                        t_end = min(t_end, t_start + avg_unmatched * (j - i))
+                if t_end <= t_start:
+                    t_end = t_start + 0.16 * (j - i)
+                spans = _distribute_by_char_weight(display_tokens[i:j], t_start, t_end)
+                for k, (s, e) in enumerate(spans):
+                    re_aligned[i + k] = (s, e)
+                i = j
+            raw = [{"w": tok, "s": ts[0], "e": ts[1]} for tok, ts in zip(display_tokens, re_aligned) if ts is not None]
+            return enforce_non_overlapping_captions(raw, max_dur=1.5)
+
+        raw = [
+            {"w": tok, "s": ts[0], "e": ts[1]}
             for tok, ts in zip(display_tokens, aligned)
             if ts is not None
         ]
+        return enforce_non_overlapping_captions(raw, max_dur=1.5)
     except Exception as err:
         print(f"[VoiceEngine] faster-whisper alignment fallback: {err}")
         print(traceback.format_exc())
@@ -1002,7 +1205,7 @@ def _fmt_ass_time(sec: float) -> str:
 
 
 def build_ass_subtitles(words: list[dict[str, Any]], out_ass_path: str) -> str:
-    """Write SKILL.md Section 9 one-word-at-a-time ASS subtitles (white, 65px, black outline, y~63%)."""
+    """Write SKILL.md Section 9 one-word-at-a-time ASS subtitles with hard non-overlap invariant."""
     header = (
         "[Script Info]\n"
         "ScriptType: v4.00+\n"
@@ -1020,22 +1223,17 @@ def build_ass_subtitles(words: list[dict[str, Any]], out_ass_path: str) -> str:
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
+    cleaned = enforce_non_overlapping_captions(words, max_dur=1.5)
+    for i in range(len(cleaned) - 1):
+        assert cleaned[i]["e"] <= cleaned[i + 1]["s"]
+
     events: list[str] = []
-    for idx, item in enumerate(words):
+    for item in cleaned:
         word = str(item.get("w", "")).strip()
         if not word:
             continue
         start = float(item["s"])
-        end = float(item["e"])
-        # Clear 0.35s after word ends if next word hasn't started (SKILL.md Section 9)
-        max_end = end + 0.35
-        if idx + 1 < len(words):
-            next_start = float(words[idx + 1]["s"])
-            end_ts = min(max_end, next_start)
-        else:
-            end_ts = max_end
-        if end_ts <= start:
-            end_ts = start + 0.08
+        end_ts = float(item["e"])
         safe_word = word.replace("{", "").replace("}", "").replace("\\", "")
         events.append(f"Dialogue: 0,{_fmt_ass_time(start)},{_fmt_ass_time(end_ts)},WordCap,,0,0,0,,{safe_word}")
 
@@ -1100,16 +1298,30 @@ def synthesize_short_voiceover(
                 beat_wavs.append((beat, b_wav, _wav_duration(b_wav)))
             _concat_beats_to_voice(beat_wavs, voice_path)
 
-        duration = _wav_duration(voice_path)
-
         _ensure_full_display_text(beats)
-        words = _align_with_faster_whisper(voice_path, beats)
+        full_prompt = " ".join(b.get("display_text") or "" for b in beats).strip()
+        recognized: list[tuple[str, float, float]] | None = None
+        if ok:
+            first_fr = _LAST_TTS_FINISH_REASON
+            recognized = _transcribe_whisper_words(voice_path, initial_prompt=full_prompt)
+            is_trunc, resume_idx = detect_tts_truncation(beats, recognized, finish_reason=first_fr)
+            if is_trunc and resume_idx < len(beats):
+                tail_wav = tmp_path / "tail.wav"
+                merged_wav = tmp_path / "merged.wav"
+                t_status, t_ok = _synth_tts_multipart(beats[resume_idx:], tail_wav)
+                if t_ok and tail_wav.exists():
+                    _concat_wavs_with_silence(voice_path, tail_wav, merged_wav, silence_sec=0.18)
+                    shutil.copyfile(merged_wav, voice_path)
+                    recognized = _transcribe_whisper_words(voice_path, initial_prompt=full_prompt)
+
+        duration = _wav_duration(voice_path)
+        words = _align_with_faster_whisper(voice_path, beats, recognized=recognized)
         align_mode = "faster-whisper"
         if not words:
             if not beat_wavs:
                 per_dur = duration / max(1, len(beats))
                 beat_wavs = [(b, voice_path, per_dur) for b in beats]
-            words = _align_proportional(beat_wavs)
+            words = enforce_non_overlapping_captions(_align_proportional(beat_wavs), max_dur=1.5)
             align_mode = "proportional"
 
         last_word_end = float(words[-1]["e"]) if words else duration
