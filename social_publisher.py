@@ -636,6 +636,12 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         print(f"[Social] ({idx}/{total}) Processing [{cat}] '{title}' (id={entry.get('id')}, reel={reel_file})")
 
         if not (yt_done and ig_done):
+            from quality_gate import run_quality_gate
+
+            qg_ok, _ = run_quality_gate(reel_file, check_silence=True)
+            if not qg_ok:
+                print(f"[Social] ({idx}/{total}) QualityGate rejected '{title}'; skipping YouTube/Instagram upload.")
+                continue
             if not verify_reel_visuals(reel_file, title=title):
                 print(f"[Social] ({idx}/{total}) VisualQA rejected '{title}'; skipping YouTube/Instagram upload.")
                 continue

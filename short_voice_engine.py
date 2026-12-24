@@ -278,6 +278,13 @@ def _apply_pronunciation_map(text: str, extra_map: dict[str, str] | None = None)
     return re.sub(r"\s+", " ", out).strip()
 
 
+def strip_stage_tags(text: str) -> str:
+    """Strip ALL <...> and [...] stage/TTS tags and leading 'Say ...:'/'Narrator:' directives."""
+    cleaned = re.sub(r"<[^>]+>|\[[^\]]+\]", " ", text or "")
+    cleaned = re.sub(r"^(?:narrator|voice|say\s+[a-z\s]+)\s*:\s*", "", cleaned, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def _strip_inline_directions(text: str) -> str:
     """Ensure no [bracketed] or (stage) directions leak into spoken_text."""
     cleaned = re.sub(r"\[[^\]]*\]", " ", text or "")
@@ -293,16 +300,57 @@ def _normalize_banner_words(text: str, max_words: int = 4, fallback: str = "THE 
     return " ".join(words)
 
 
-def _default_series_badge(genres: str, media_label: str, is_movie: bool = False) -> str:
+def _extract_release_year(release_date: str = "") -> str:
+    ym = re.search(r"\b(20\d{2})\b", release_date or "")
+    return ym.group(1) if ym else ""
+
+
+def _movie_cta_and_badge(
+    media_label: str,
+    release_date: str = "",
+    is_upcoming: bool = False,
+    days_since_release: int | None = None,
+) -> tuple[str, str, str, str]:
+    """Return (phase, series_badge, hook_banner, default_cta) based on days_since_release."""
+    region = "CN" if media_label == "DONGHUA" else "JP"
+    yr = _extract_release_year(release_date)
+    if is_upcoming or (days_since_release is not None and days_since_release < 0):
+        badge = f"NEW {region} MOVIE"
+        hook = f"{yr} RELEASE" if yr else "UPCOMING MOVIE"
+        cta = "Are you hyped for this in theaters or waiting for streaming? Drop your pick — link's in description."
+        return ("upcoming", badge, hook, cta)
+    if days_since_release is not None and days_since_release > 45:
+        badge = f"{yr} {region} MOVIE" if yr else f"{region} ANIME MOVIE"
+        hook = f"{yr} {region} FILM" if yr else "HIDDEN MOVIE GEM"
+        cta = "Have you watched this masterpiece yet? Drop your rating — link's in description!"
+        return ("catalog", badge, hook, cta)
+    badge = f"NEW {region} MOVIE"
+    hook = "NEW CN MOVIE" if media_label == "DONGHUA" else "NEW ANIME MOVIE"
+    cta = "Watching this in theaters or waiting for streaming? Drop your pick — link's in description."
+    return ("recent", badge, hook, cta)
+
+
+def _default_series_badge(
+    genres: str,
+    media_label: str,
+    is_movie: bool = False,
+    release_date: str = "",
+    is_upcoming: bool = False,
+    days_since_release: int | None = None,
+) -> str:
     g = (genres or "").lower()
+    if is_movie:
+        _, badge, _, _ = _movie_cta_and_badge(
+            media_label,
+            release_date=release_date,
+            is_upcoming=is_upcoming,
+            days_since_release=days_since_release,
+        )
+        return badge
     if media_label == "DONGHUA":
-        if is_movie:
-            return "NEW CN MOVIE"
         if any(k in g for k in ("dark", "horror", "thriller", "mystery")):
             return "DARK CULTIVATION"
         return "TOP DONGHUA"
-    if is_movie:
-        return "NEW JP MOVIE"
     if any(k in g for k in ("horror", "thriller", "psychological", "mystery")):
         return "DARK ANIME GEM"
     return "HIDDEN ANIME GEM"
@@ -316,6 +364,8 @@ def _fallback_script(
     media_label: str,
     is_movie: bool = False,
     release_date: str = "",
+    is_upcoming: bool = False,
+    days_since_release: int | None = None,
 ) -> dict[str, Any]:
     """Deterministic SKILL.md-compliant 5-beat fallback script (with hooking CTA) when Gemini text API is unavailable."""
     kind = media_label.lower()
@@ -327,11 +377,18 @@ def _fallback_script(
 
     score_phrase = f"rated {score} percent by fans" if score else "one of the sharpest hidden gems out right now"
     if is_movie:
+        phase, _, hook_banner, cta_text = _movie_cta_and_badge(
+            media_label,
+            release_date=release_date,
+            is_upcoming=is_upcoming,
+            days_since_release=days_since_release,
+        )
         rel_phrase = f" ({release_date})" if release_date else ""
-        hook_text = f"{title}{rel_phrase} is the new {kind} movie everyone is talking about."
+        if phase == "catalog":
+            hook_text = f"{title}{rel_phrase} is the {kind} movie too many fans somehow missed."
+        else:
+            hook_text = f"{title}{rel_phrase} is the new {kind} movie everyone is talking about."
         closer_text = f"Save {title} now before spoilers flood your feed."
-        cta_text = "Watching this in theaters or waiting for streaming? Drop your pick — link's in description."
-        hook_banner = "NEW CN MOVIE" if media_label == "DONGHUA" else "NEW ANIME MOVIE"
     else:
         hook_text = f"Most viewers skip {title} in the first minute, and miss an unforgettable twist."
         closer_text = f"Save this now and grab the exact {title} watch order in the link."
@@ -366,7 +423,7 @@ def _fallback_script(
     ]
     beats = []
     for b in raw_beats:
-        dt = b["display_text"]
+        dt = strip_stage_tags(b["display_text"])
         beats.append({
             "id": b["id"],
             "speech_metadata": b["speech_metadata"],
@@ -376,7 +433,14 @@ def _fallback_script(
     return {
         "title": title,
         "hook_banner": hook_banner,
-        "series_badge": _default_series_badge(genres, media_label, is_movie=is_movie),
+        "series_badge": _default_series_badge(
+            genres,
+            media_label,
+            is_movie=is_movie,
+            release_date=release_date,
+            is_upcoming=is_upcoming,
+            days_since_release=days_since_release,
+        ),
         "series_header": title,
         "phonetic_map": {},
         "beats": beats,
@@ -392,32 +456,61 @@ def generate_short_script(
     is_movie: bool = False,
     release_date: str = "",
     is_upcoming: bool = False,
+    days_since_release: int | None = None,
 ) -> dict[str, Any]:
     """Generate a 22-35s (~80-118 words) 5-beat SKILL.md script with banners, series badge, and hooking CTA."""
     global _STICKY_SCRIPT_MODEL
     keys = get_gemini_keys()
     if not keys:
-        return _fallback_script(title, genres, score, synopsis, media_label, is_movie=is_movie, release_date=release_date)
+        return _fallback_script(
+            title,
+            genres,
+            score,
+            synopsis,
+            media_label,
+            is_movie=is_movie,
+            release_date=release_date,
+            is_upcoming=is_upcoming,
+            days_since_release=days_since_release,
+        )
 
     kind = "donghua (Chinese anime)" if media_label == "DONGHUA" else "manga and anime"
-    default_badge = _default_series_badge(genres, media_label, is_movie=is_movie)
+    default_badge = _default_series_badge(
+        genres,
+        media_label,
+        is_movie=is_movie,
+        release_date=release_date,
+        is_upcoming=is_upcoming,
+        days_since_release=days_since_release,
+    )
     movie_prompt_block = ""
     if is_movie:
-        kind += f" feature film / movie ({release_date or 'upcoming' if is_upcoming else 'releasing now'})"
-        if is_upcoming:
-            ym = re.search(r"\b(20\d{2})\b", release_date or "")
-            default_hook = f"{ym.group(1)} RELEASE" if ym else "UPCOMING MOVIE"
+        phase, _, default_hook, default_cta = _movie_cta_and_badge(
+            media_label,
+            release_date=release_date,
+            is_upcoming=is_upcoming,
+            days_since_release=days_since_release,
+        )
+        if phase == "upcoming":
+            kind += f" feature film / movie ({release_date or 'upcoming'})"
             movie_prompt_block = (
                 f"\nUPCOMING MOVIE PACKAGING (NOT_YET_RELEASED — {release_date or 'Upcoming Release'}):\n"
                 f"- series_badge MUST be \"{default_badge}\", and hook_banner MUST be \"{default_hook}\" (NEVER \"OUT THIS MONTH\" or imply it is already out today).\n"
-                f"- Mention the upcoming release timing ({release_date or 'upcoming release'}) accurately, and make Beat 5 (cta) an anticipation debate (e.g. 'Are you hyped for this in theaters or waiting for streaming?').\n"
+                f"- Mention the upcoming release timing ({release_date or 'upcoming release'}) accurately, and make Beat 5 (cta) an anticipation debate (e.g. '{default_cta}').\n"
+            )
+        elif phase == "catalog":
+            kind += f" feature film / movie ({release_date or 'already released'})"
+            movie_prompt_block = (
+                f"\nRELEASED MOVIE PACKAGING ({release_date or 'Already Released'} — {days_since_release} days since release):\n"
+                f"- series_badge MUST be \"{default_badge}\", and hook_banner MUST be \"{default_hook}\" or \"HIDDEN MOVIE GEM\" (NEVER \"OUT THIS MONTH\" and NEVER say \"in theaters now\" or \"waiting for streaming\").\n"
+                f"- Frame it accurately as an already-released film worth discovering, and make Beat 5 (cta): \"{default_cta}\".\n"
             )
         else:
-            default_hook = "NEW CN MOVIE" if media_label == "DONGHUA" else "NEW ANIME MOVIE"
+            kind += f" feature film / movie ({release_date or 'releasing now'})"
             movie_prompt_block = (
                 f"\nMOVIE PACKAGING ({release_date or 'Out This Month'}):\n"
                 f"- series_badge MUST be \"{default_badge}\", and hook_banner should be \"{default_hook}\" or \"OUT THIS MONTH\".\n"
-                "- Make the hook and stakes feel like a theatrical/streaming movie event, and make Beat 5 (cta) a plot-specific theater-vs-streaming debate.\n"
+                f"- Make the hook and stakes feel like a theatrical/streaming movie event, and make Beat 5 (cta) a plot-specific theater-vs-streaming debate (e.g. '{default_cta}').\n"
             )
     prompt = f"""Write a 5-beat vertical short narration script for "{title}" ({kind}).
 Genres: {genres or 'Action, Fantasy'}
@@ -482,14 +575,15 @@ Return ONLY valid JSON:
                     phonetic_map = data.get("phonetic_map") or {}
                     beats = []
                     for idx, b in enumerate(raw_beats[:5]):
-                        dt = _strip_inline_directions(str(b.get("display_text", "")).strip())
+                        dt = strip_stage_tags(str(b.get("display_text", "")))
                         if not dt:
                             continue
                         sp = _strip_inline_directions(str(b.get("spoken_text") or "").strip())
                         sp = sp if sp else _apply_pronunciation_map(dt, phonetic_map)
-                        sp_no_tags = re.sub(r"<[^>]+>", " ", sp).strip()
+                        sp_no_tags = strip_stage_tags(sp)
                         if len(dt.split()) < 0.6 * len(sp_no_tags.split()):
                             dt = _clean_spoken_for_display(sp)
+                        dt = strip_stage_tags(dt)
                         style = str(b.get("style") or "warm, conversational storyteller").strip()
                         beats.append({
                             "id": str(b.get("id") or f"beat_{idx + 1}"),
@@ -854,9 +948,10 @@ def _clean_caption_word(word: str) -> str:
 
 
 def tokenize_display_words(text: str) -> list[str]:
-    """Split display_text on whitespace and hyphens/dashes into separate timed caption words."""
+    """Split clean display_text (after stripping all <...> and [...] tags) on whitespace and hyphens/dashes."""
+    clean_text = strip_stage_tags(text)
     tokens: list[str] = []
-    for piece in re.split(r"[\s\-—–]+", text or ""):
+    for piece in re.split(r"[\s\-—–]+", clean_text):
         cleaned = _clean_caption_word(piece)
         if cleaned:
             tokens.append(cleaned)
@@ -875,8 +970,8 @@ def _load_audio_16k(audio_path: Path):
 
 
 def _clean_spoken_for_display(spoken_text: str) -> str:
-    """Safeguard: strip <short pause>/tags and normalize ALL-CAPS words for caption alignment."""
-    txt = re.sub(r"<[^>]+>", " ", spoken_text or "")
+    """Safeguard: strip all <...> and [...] tags and normalize ALL-CAPS words for caption alignment."""
+    txt = strip_stage_tags(spoken_text)
     tokens = []
     for tok in txt.split():
         core = re.sub(r"[^A-Za-z]", "", tok)
@@ -887,14 +982,15 @@ def _clean_spoken_for_display(spoken_text: str) -> str:
 
 
 def _ensure_full_display_text(beats: list[dict[str, Any]]) -> None:
-    """Runtime safeguard: never allow display_text to shrink to a 2-4 word heading."""
+    """Runtime safeguard: never allow display_text to shrink to a 2-4 word heading or contain stage tags."""
     for idx, b in enumerate(beats):
-        dt = str(b.get("display_text") or "").strip()
+        dt = strip_stage_tags(str(b.get("display_text") or ""))
         sp = str(b.get("spoken_text") or "").strip()
-        sp_no_tags = re.sub(r"<[^>]+>", " ", sp).strip()
+        sp_no_tags = strip_stage_tags(sp)
         if sp_no_tags and len(dt.split()) < 0.6 * len(sp_no_tags.split()):
             print(f"[VoiceEngine] Beat {idx} display_text too short ({len(dt.split())}w vs {len(sp_no_tags.split())}w); using cleaned spoken_text.")
-            b["display_text"] = _clean_spoken_for_display(sp)
+            dt = _clean_spoken_for_display(sp)
+        b["display_text"] = strip_stage_tags(dt)
 
 
 def _norm_tok(s: str) -> str:
@@ -1204,7 +1300,7 @@ def _fmt_ass_time(sec: float) -> str:
     return f"{h}:{m:02d}:{s:05.2f}"
 
 
-def build_ass_subtitles(words: list[dict[str, Any]], out_ass_path: str) -> str:
+def build_ass_subtitles(words: list[dict[str, Any]], out_ass_path: str, final_duration: float | None = None) -> str:
     """Write SKILL.md Section 9 one-word-at-a-time ASS subtitles with hard non-overlap invariant."""
     header = (
         "[Script Info]\n"
@@ -1223,7 +1319,25 @@ def build_ass_subtitles(words: list[dict[str, Any]], out_ass_path: str) -> str:
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
-    cleaned = enforce_non_overlapping_captions(words, max_dur=1.5)
+    cleaned_in: list[dict[str, Any]] = []
+    for item in words or []:
+        w_str = strip_stage_tags(str(item.get("w") or item.get("word") or ""))
+        if not w_str:
+            continue
+        cleaned_in.append({**item, "w": w_str})
+    cleaned = enforce_non_overlapping_captions(cleaned_in, max_dur=1.5)
+    if cleaned and final_duration is not None and float(final_duration) > 0.30:
+        max_end = round(float(final_duration) - 0.15, 3)
+        for ev in cleaned:
+            if float(ev["e"]) > max_end:
+                ev["e"] = max_end
+            if float(ev["s"]) >= float(ev["e"]):
+                ev["s"] = round(max(0.0, float(ev["e"]) - 0.08), 3)
+        for i in range(len(cleaned) - 1, 0, -1):
+            if float(cleaned[i - 1]["e"]) > float(cleaned[i]["s"]):
+                cleaned[i - 1]["e"] = round(max(0.0, float(cleaned[i]["s"])), 3)
+                if float(cleaned[i - 1]["s"]) >= float(cleaned[i - 1]["e"]):
+                    cleaned[i - 1]["s"] = round(max(0.0, float(cleaned[i - 1]["e"]) - 0.06), 3)
     for i in range(len(cleaned) - 1):
         assert cleaned[i]["e"] <= cleaned[i + 1]["s"]
 
@@ -1252,6 +1366,7 @@ def synthesize_short_voiceover(
     is_movie: bool = False,
     release_date: str = "",
     is_upcoming: bool = False,
+    days_since_release: int | None = None,
 ) -> dict[str, Any] | None:
     """End-to-end voiceover + word-aligned ASS subtitle generation.
 
@@ -1271,6 +1386,7 @@ def synthesize_short_voiceover(
         is_movie=is_movie,
         release_date=release_date,
         is_upcoming=is_upcoming,
+        days_since_release=days_since_release,
     )
     beats = script.get("beats") or []
     if not beats:
@@ -1327,7 +1443,7 @@ def synthesize_short_voiceover(
         last_word_end = float(words[-1]["e"]) if words else duration
         duration = _ensure_tail_pad(voice_path, last_word_end=last_word_end, tail_pad=0.35)
 
-        build_ass_subtitles(words, out_ass_path)
+        build_ass_subtitles(words, out_ass_path, final_duration=duration)
         print(
             f"[VoiceEngine] Synthesized '{title}' ({duration:.2f}s, last_word={last_word_end:.2f}s, {len(words)} words, align={align_mode})"
         )

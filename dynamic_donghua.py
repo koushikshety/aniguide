@@ -24,12 +24,15 @@ from generate_rss import (
     build_reel_slide2,
     can_post_to_telegram,
     clean_hook_sentence,
+    compute_days_since_release,
     create_reel_video,
     extract_canonical_titles,
     fetch_new_releasing_movies,
     format_movie_release_date,
+    generate_multicrop_cards,
     is_queued_entry_blocked,
     is_recently_posted,
+    is_upcoming_movie,
     load_history,
     pick_english_friendly_title,
     record_telegram_post,
@@ -101,12 +104,29 @@ def _generate_donghua_reel(item, reel_path, history=None):
 
     tmp_s1 = os.path.join(REELS_DIR, f"tmp_donghua_{item['id']}_1.jpg")
     tmp_s2 = os.path.join(REELS_DIR, f"tmp_donghua_{item['id']}_2.jpg")
+    extra_crop_paths = []
     try:
         req = urllib.request.Request(img_url, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
         with urllib.request.urlopen(req, timeout=20) as resp:
             cover = Image.open(io.BytesIO(resp.read())).convert("RGB")
+        pool_imgs = [cover]
+        banner_url = (item.get("bannerImage") or "").strip()
+        if banner_url:
+            try:
+                breq = urllib.request.Request(banner_url, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
+                with urllib.request.urlopen(breq, timeout=15) as bresp:
+                    pool_imgs.append(Image.open(io.BytesIO(bresp.read())).convert("RGB"))
+            except Exception:
+                pass
         build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="DONGHUA")
         build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="DONGHUA")
+        extra_crop_paths = generate_multicrop_cards(
+            pool_imgs,
+            REELS_DIR,
+            prefix=f"tmp_donghua_{item['id']}",
+            media_label="DONGHUA",
+            target_count=5,
+        )
         create_reel_video(
             tmp_s1,
             tmp_s2,
@@ -119,6 +139,9 @@ def _generate_donghua_reel(item, reel_path, history=None):
             history=history,
             is_movie=(item.get("format") == "MOVIE"),
             release_date=format_movie_release_date(item) if (item.get("format") == "MOVIE") else "",
+            is_upcoming=is_upcoming_movie(item) if (item.get("format") == "MOVIE") else False,
+            days_since_release=compute_days_since_release(item) if (item.get("format") == "MOVIE") else None,
+            extra_slides=extra_crop_paths,
         )
         print(f"[Donghua] Generated reel: {reel_path}")
         return True
@@ -126,7 +149,7 @@ def _generate_donghua_reel(item, reel_path, history=None):
         print(f"[Donghua] Reel generation error for {title}: {err}")
         return False
     finally:
-        for tmp_f in (tmp_s1, tmp_s2):
+        for tmp_f in [tmp_s1, tmp_s2, *extra_crop_paths]:
             if os.path.exists(tmp_f):
                 os.remove(tmp_f)
 

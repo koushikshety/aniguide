@@ -21,9 +21,9 @@ TELEGRAM_DAILY_CAP = {"jp_anime": 2, "cn_donghua": 1}
 TELEGRAM_TOTAL_DAILY_CAP = 3
 
 try:
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 except ImportError:  # Allows generate_sitemap() to run without Pillow
-    Image = ImageDraw = ImageFilter = ImageFont = None
+    Image = ImageDraw = ImageFilter = ImageFont = ImageOps = None
 
 SITE_URL = "https://aniguide.aniguide-hub.workers.dev/"
 RAW_BASE = "https://koushikshety.github.io/aniguide/"
@@ -493,8 +493,62 @@ def draw_pill(draw, W, y, text, font, bg_color, text_color=(255, 255, 255, 255),
     draw.text(((W - tw) // 2, y + pad_y - 2), text, font=font, fill=text_color)
     return y2
 
+def fit_cover_image(img, target_w, target_h, focal_x=0.5, focal_y=0.5):
+    """Aspect-preserving scale-to-cover + focal crop so wide banners never stretch/squish."""
+    fx = max(0.0, min(1.0, float(focal_x)))
+    fy = max(0.0, min(1.0, float(focal_y)))
+    return ImageOps.fit(
+        img,
+        (int(target_w), int(target_h)),
+        method=Image.Resampling.LANCZOS,
+        centering=(fx, fy),
+    )
+
+
+def generate_multicrop_cards(cover_images, out_dir, prefix="card", media_label="ANIME", target_count=6):
+    """Generate 5-6 visually distinct 1080x1920 cover-cropped card frames across poster/banner/characters."""
+    if not cover_images or Image is None:
+        return []
+    os.makedirs(out_dir, exist_ok=True)
+    focal_specs = [
+        (0.50, 0.35, 680, 740),
+        (0.50, 0.18, 760, 820),
+        (0.25, 0.42, 700, 780),
+        (0.75, 0.42, 700, 780),
+        (0.50, 0.65, 740, 800),
+        (0.50, 0.50, 820, 900),
+    ]
+    W, H = 1080, 1920
+    glow_color = (0, 200, 230, 85) if media_label == "DONGHUA" else (230, 30, 65, 85)
+    out_paths = []
+    count = max(5, int(target_count))
+    for idx in range(count):
+        src = cover_images[idx % len(cover_images)]
+        fx, fy, tw, th = focal_specs[idx % len(focal_specs)]
+        bg = fit_cover_image(src, W, H, focal_x=fx, focal_y=fy).filter(ImageFilter.GaussianBlur(36))
+        overlay = Image.new("RGBA", (W, H), (8, 10, 18, 205))
+        canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
+        cropped = fit_cover_image(src, tw, th, focal_x=fx, focal_y=fy)
+        cx = (W - tw) // 2
+        cy = 340 - max(0, (th - 740) // 4)
+        shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(shadow).rounded_rectangle(
+            [cx - 12, cy + 16, cx + tw + 12, cy + th + 24], radius=22, fill=(0, 0, 0, 185)
+        )
+        shadow = shadow.filter(ImageFilter.GaussianBlur(24))
+        canvas = Image.alpha_composite(canvas, shadow)
+        draw = ImageDraw.Draw(canvas)
+        draw.rounded_rectangle([cx - 8, cy - 8, cx + tw + 8, cy + th + 8], radius=20, fill=glow_color)
+        draw.rounded_rectangle([cx - 4, cy - 4, cx + tw + 4, cy + th + 4], radius=18, fill=(255, 255, 255, 65))
+        canvas.paste(cropped, (cx, cy))
+        out_p = os.path.join(out_dir, f"{prefix}_crop_{idx}.jpg")
+        canvas.convert("RGB").save(out_p, "JPEG", quality=90)
+        out_paths.append(out_p)
+    return out_paths
+
+
 def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANGA"):
-    bg = cover.resize((W, H), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(28))
+    bg = fit_cover_image(cover, W, H, focal_x=0.5, focal_y=0.5).filter(ImageFilter.GaussianBlur(28))
     overlay = Image.new("RGBA", (W, H), (10, 12, 20, 195))
     canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
     draw = ImageDraw.Draw(canvas)
@@ -505,9 +559,8 @@ def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANG
         draw_pill(draw, W, 40, "ORIGINAL MANGA DEALS • AMAZON INDIA", badge_font, (230, 0, 35, 255))
 
     target_h = 740 if is_reel else 650
-    ratio = target_h / cover.height
-    target_w = min(int(cover.width * ratio), 620 if is_reel else 520)
-    cover_resized = cover.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    target_w = 620 if is_reel else 520
+    cover_resized = fit_cover_image(cover, target_w, target_h, focal_x=0.5, focal_y=0.40)
     cx = (W - target_w) // 2
     cy = 340 if is_reel else 135
 
@@ -560,18 +613,13 @@ def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANG
 def build_reel_slide2(cover, title, short_desc, out_path, media_label="MANGA"):
     """Build clean alternate visual-only key-art frame (no white card, no colliding PIL headers/IG clutter)."""
     W, H = 1080, 1920
-    bg = cover.resize((W, H), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(38))
+    bg = fit_cover_image(cover, W, H, focal_x=0.5, focal_y=0.5).filter(ImageFilter.GaussianBlur(38))
     overlay = Image.new("RGBA", (W, H), (8, 10, 18, 208))
     canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
 
     # Dramatic center-cropped close-up of the official AniList key visual framed in y=340..1080
     target_w, target_h = 680, 740
-    scale = max(target_w / cover.width, target_h / cover.height) * 1.18
-    zw, zh = max(target_w, int(cover.width * scale)), max(target_h, int(cover.height * scale))
-    zoomed = cover.resize((zw, zh), Image.Resampling.LANCZOS)
-    left = max(0, (zw - target_w) // 2)
-    top = max(0, int((zh - target_h) * 0.35))
-    cropped = zoomed.crop((left, top, left + target_w, top + target_h))
+    cropped = fit_cover_image(cover, target_w, target_h, focal_x=0.5, focal_y=0.35)
 
     cx = (W - target_w) // 2
     cy = 340
@@ -663,8 +711,10 @@ def create_reel_video(
     is_movie=False,
     release_date="",
     is_upcoming=False,
+    days_since_release=None,
+    extra_slides=None,
 ):
-    """Render a 1080x1920 30fps reel with 2.6s card swaps, KomaVelt branding, Gemini 3.8 voiceover,
+    """Render a 1080x1920 30fps reel with balanced 2.4-3.6s card swaps, KomaVelt branding, Gemini 3.8 voiceover,
     one-word SKILL.md captions, mood-matched Music/, ffmpeg micro-SFX, and -14 LUFS mastering.
     """
     from short_voice_engine import synthesize_short_voiceover
@@ -693,6 +743,7 @@ def create_reel_video(
             is_movie=is_movie,
             release_date=release_date,
             is_upcoming=is_upcoming,
+            days_since_release=days_since_release,
         )
 
         # Keep safe 0.35s trailing pad after last spoken word so final words/captions never clip
@@ -704,7 +755,6 @@ def create_reel_video(
 
         # Decouple visual card pacing: evenly distribute total_dur across balanced 2.4s-3.6s cards
         card_schedule = compute_balanced_card_schedule(total_dur, target_card_sec=3.0, min_cards=5)
-        seg_dur = card_schedule[0][1] if card_schedule else 3.0
         cut_times = [round(t0, 3) for t0, _ in card_schedule[1:]]
 
         turn_t = round(total_dur * 0.50, 2)
@@ -712,36 +762,63 @@ def create_reel_video(
         chime_times = [turn_t, cta_t]
         has_sfx = synthesize_micro_sfx_wav(sfx_wav, total_dur, cut_times=cut_times, chime_times=chime_times) is not None
 
-        s1_dur = round(total_dur + fade_dur, 2)
-        s2_dur = round(total_dur + fade_dur, 2)
-        s1_frames = max(60, int(round(s1_dur * fps)))
-        s2_frames = max(60, int(round(s2_dur * fps)))
+        slide_dur = round(total_dur + fade_dur, 2)
+        slide_frames = max(60, int(round(slide_dur * fps)))
+
+        all_slides = [slide1_path, slide2_path]
+        if extra_slides:
+            for sp in extra_slides:
+                if sp and os.path.exists(sp) and sp not in all_slides:
+                    all_slides.append(sp)
 
         bgm = pick_bgm(genres=genres, history=history)
         logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "Komavelt.png")
         has_logo = os.path.exists(logo_path)
 
-        inputs = [
-            "-loop", "1", "-t", f"{s1_dur}", "-i", slide1_path,
-            "-loop", "1", "-t", f"{s2_dur}", "-i", slide2_path,
-        ]
-        next_in = 2
+        inputs = []
+        for sp in all_slides:
+            inputs.extend(["-loop", "1", "-t", f"{slide_dur}", "-i", sp])
+        next_in = len(all_slides)
         logo_in = None
         if has_logo:
             inputs.extend(["-loop", "1", "-t", f"{total_dur}", "-i", logo_path])
             logo_in = next_in
             next_in += 1
 
-        # Continuous 30fps Ken Burns on both cards + alternating 2.6s card swaps + 0.15s hook/turn brightness punch
-        swap_cond = "+".join([f"between(t,{ct:.2f},{min(total_dur, ct + seg_dur):.2f})" for ct in cut_times[::2]]) or "0"
-        v_chain = (
-            f"[0:v]scale=1080:1920,zoompan=z='min(zoom+0.0008,1.12)':d={s1_frames}:"
-            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},setsar=1[v0];"
-            f"[1:v]scale=1080:1920,zoompan=z='if(lte(zoom,1.0),1.10,max(1.0,zoom-0.0007))':d={s2_frames}:"
-            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},setsar=1[v1];"
-            f"[v0][v1]overlay=0:0:enable='{swap_cond}',"
-            f"eq=brightness=0.08:enable='between(t,0,0.15)+between(t,{turn_t:.2f},{turn_t + 0.15:.2f})'[vbase]"
+        # Continuous 30fps Ken Burns on all slides (aspect-safe cover-crop) + balanced card swaps + brightness punch
+        v_parts = []
+        for s_idx in range(len(all_slides)):
+            if s_idx % 2 == 0:
+                zp = (
+                    f"zoompan=z='min(zoom+0.0008,1.12)':d={slide_frames}:"
+                    f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps}"
+                )
+            else:
+                zp = (
+                    f"zoompan=z='if(lte(zoom,1.0),1.10,max(1.0,zoom-0.0007))':d={slide_frames}:"
+                    f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps}"
+                )
+            v_parts.append(
+                f"[{s_idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,{zp},setsar=1[v{s_idx}]"
+            )
+
+        cur_stream = "[v0]"
+        if len(all_slides) > 1:
+            for slot_idx, (slot_t0, slot_dur) in enumerate(card_schedule[1:], start=1):
+                s_idx = slot_idx % len(all_slides)
+                if s_idx == 0:
+                    continue
+                slot_t1 = round(min(total_dur, slot_t0 + slot_dur), 3)
+                out_lbl = f"[vm{slot_idx}]"
+                v_parts.append(
+                    f"{cur_stream}[v{s_idx}]overlay=0:0:enable='between(t,{slot_t0:.3f},{slot_t1:.3f})'{out_lbl}"
+                )
+                cur_stream = out_lbl
+
+        v_parts.append(
+            f"{cur_stream}eq=brightness=0.08:enable='between(t,0,0.15)+between(t,{turn_t:.2f},{turn_t + 0.15:.2f})'[vbase]"
         )
+        v_chain = ";".join(v_parts)
 
         if logo_in is not None:
             v_chain += (
@@ -912,6 +989,27 @@ def create_reel_video(
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
             raise RuntimeError(res.stderr[-500:])
+
+        from quality_gate import QualityGateError, run_quality_gate
+
+        clean_script_text = " ".join(
+            str(b.get("display_text") or "").strip()
+            for b in ((voice_info or {}).get("script") or {}).get("beats", [])
+            if b.get("display_text")
+        ).strip()
+        qg_ok, qg_violations = run_quality_gate(
+            mp4_path,
+            ass_path=ass_path if (voice_info and os.path.exists(ass_path)) else None,
+            card_paths=all_slides,
+            clean_script_text=clean_script_text or None,
+            last_word_end=float(voice_info.get("last_word_end") or 0.0) if voice_info else None,
+            final_duration=total_dur,
+            expected_card_ratio=9.0 / 16.0,
+        )
+        if not qg_ok:
+            if os.path.exists(mp4_path):
+                os.remove(mp4_path)
+            raise QualityGateError("; ".join(qg_violations))
     finally:
         fb_card_txt = os.path.join(base_dir, f"tmp_{stem}_fbcard.txt")
         for tmp_p in (voice_wav, ass_path, sfx_wav, sb_txt, sh_txt, hb_txt, wm_txt, fb_card_txt):
@@ -1393,14 +1491,48 @@ query ($page: Int, $perPage: Int, $country: CountryCode, $gt: FuzzyDateInt, $lt:
 
 
 def _movie_window_bounds(now_ist=None):
-    """Return (startDate_greater, startDate_lesser) FuzzyDateInt bounds: [today-14d, today+30d]."""
-    today = (now_ist or get_ist_now()).date()
-    start_dt = today - timedelta(days=14)
-    end_dt = today + timedelta(days=30)
+    """Return (startDate_greater, startDate_lesser) FuzzyDateInt bounds.
+
+    Weekdays use a tight [today-10d, today+21d] window so 4-month-old films are never
+    misclassified as new theatrical releases; Sundays allow [today-14d, today+30d].
+    """
+    now_dt = now_ist or get_ist_now()
+    today = now_dt.date()
+    is_sunday = now_dt.weekday() == 6
+    back_days = 14 if is_sunday else 10
+    ahead_days = 30 if is_sunday else 21
+    start_dt = today - timedelta(days=back_days)
+    end_dt = today + timedelta(days=ahead_days)
     return (
         start_dt.year * 10000 + start_dt.month * 100 + start_dt.day,
         end_dt.year * 10000 + end_dt.month * 100 + end_dt.day,
     )
+
+
+def compute_days_since_release(media, now_ist=None):
+    """Compute (today_ist - release_date).days for a movie, or None if unavailable."""
+    m_obj = media or {}
+    status = str(m_obj.get("status") or "").upper().strip()
+    sd = m_obj.get("startDate") or {}
+    y, m, d = sd.get("year"), sd.get("month"), sd.get("day")
+    today = (now_ist or get_ist_now()).date()
+    try:
+        if y and m and d:
+            rel_dt = datetime(int(y), int(m), int(d)).date()
+            return (today - rel_dt).days
+        if y and m:
+            rel_dt = datetime(int(y), int(m), 1).date()
+            return (today - rel_dt).days
+        if y:
+            if int(y) > today.year:
+                return -365
+            if int(y) < today.year:
+                return 365
+    except Exception:
+        pass
+    if status == "NOT_YET_RELEASED":
+        return -1
+    return None
 
 
 _MINOR_TITLE_WORDS = {
@@ -1585,6 +1717,9 @@ def fetch_new_releasing_movies(
         cand_norms = set(extract_canonical_titles(item))
         if b_norms and (cand_norms & b_norms):
             continue
+        days_since = compute_days_since_release(item, now_ist=now_dt)
+        if days_since is not None and days_since > 45:
+            continue
         results.append(item)
     return results
 
@@ -1720,14 +1855,31 @@ def prepare_daily_jp_anime_shorts(history):
         reel_path = f"{REELS_DIR}/{reel_filename}"
         tmp_s1 = os.path.join(REELS_DIR, f"tmp_jp_{m['id']}_1.jpg")
         tmp_s2 = os.path.join(REELS_DIR, f"tmp_jp_{m['id']}_2.jpg")
+        extra_crop_paths = []
         reel_ok = os.path.exists(reel_path) and os.path.getsize(reel_path) > 0
         if not reel_ok:
             try:
                 req = urllib.request.Request(raw_img, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
                 with urllib.request.urlopen(req, timeout=20) as resp:
                     cover = Image.open(io.BytesIO(resp.read())).convert("RGB")
+                pool_imgs = [cover]
+                banner_url = (m.get("bannerImage") or "").strip()
+                if banner_url:
+                    try:
+                        breq = urllib.request.Request(banner_url, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
+                        with urllib.request.urlopen(breq, timeout=15) as bresp:
+                            pool_imgs.append(Image.open(io.BytesIO(bresp.read())).convert("RGB"))
+                    except Exception:
+                        pass
                 build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="ANIME")
                 build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="ANIME")
+                extra_crop_paths = generate_multicrop_cards(
+                    pool_imgs,
+                    REELS_DIR,
+                    prefix=f"tmp_jp_{m['id']}",
+                    media_label="ANIME",
+                    target_count=5,
+                )
                 create_reel_video(
                     tmp_s1,
                     tmp_s2,
@@ -1741,12 +1893,14 @@ def prepare_daily_jp_anime_shorts(history):
                     is_movie=(m.get("format") == "MOVIE"),
                     release_date=format_movie_release_date(m) if (m.get("format") == "MOVIE") else "",
                     is_upcoming=is_upcoming_movie(m) if (m.get("format") == "MOVIE") else False,
+                    days_since_release=compute_days_since_release(m) if (m.get("format") == "MOVIE") else None,
+                    extra_slides=extra_crop_paths,
                 )
                 reel_ok = True
             except Exception as err:
                 print(f"[JP-Shorts] Reel generation error for {title}: {err}")
             finally:
-                for tmp_f in (tmp_s1, tmp_s2):
+                for tmp_f in [tmp_s1, tmp_s2, *extra_crop_paths]:
                     if os.path.exists(tmp_f):
                         os.remove(tmp_f)
 

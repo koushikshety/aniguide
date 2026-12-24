@@ -33,8 +33,11 @@ jobs:
 
       - name: Install dependencies & FFmpeg
         run: |
-          pip install pillow requests google-auth google-auth-oauthlib google-api-python-client google-genai faster-whisper "av<19"
+          pip install pillow requests google-auth google-auth-oauthlib google-api-python-client google-genai faster-whisper "av<19" pyyaml
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Run zero-regression test suite
+        run: python3 tests/test_regression_all.py
 
       - name: Verify Telegram, Instagram & YouTube tokens
         env:
