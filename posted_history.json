@@ -452,6 +452,36 @@
         "youtube": false,
         "youtube_id": ""
       }
+    ],
+    "2026-12-24": [
+      {
+        "id": 114561,
+        "anilist_id": 114561,
+        "format": "ONA",
+        "canonical_titles": [
+          "zhen hun jie 2",
+          "rakshasa street 2",
+          "zhen hun jie beiluo shimen pian"
+        ],
+        "date": "2026-12-24",
+        "date_ist": "2026-12-24",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Zhen Hun Jie 2",
+        "genres": "Action, Adventure, Drama",
+        "score": 67,
+        "synopsis": "The second season of Zhen Hun Jie.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_114561_20261224.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_114561_20261224.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "111189": "2026-12-12",
@@ -485,9 +515,9 @@
   "104660": "2026-12-20",
   "138072": "2026-12-20",
   "_recent_bgm": [
-    "bgm16.mp3",
-    "bgm18.mp3",
-    "bgm13.mp3"
+    "bgm21.mp3",
+    "bgm14.mp3",
+    "bgm23.mp3"
   ],
   "86952": "2026-12-20",
   "101315": "2026-12-20",
@@ -753,6 +783,97 @@
         "youtube": true,
         "youtube_id": "Zouwo31_G0c"
       }
+    ],
+    "2026-12-24": [
+      {
+        "id": 177689,
+        "anilist_id": 177689,
+        "format": "TV",
+        "canonical_titles": [
+          "the summer hikaru died",
+          "hikaru ga shinda natsu",
+          "lato kiedy umar hikaru",
+          "o ver o em que hikaru morreu",
+          "der sommer in dem hikaru starb",
+          "l estate in cui hikaru morto",
+          "el verano en que hikaru muri",
+          "l to kdy um el hikaru"
+        ],
+        "date": "2026-12-24",
+        "date_ist": "2026-12-24",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "The Summer Hikaru Died",
+        "genres": "Horror, Mystery, Psychological",
+        "score": 81,
+        "synopsis": "Two best friends living in a rural Japanese village: Yoshiki and Hikaru.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=177689&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_177689_20261224.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_177689_20261224.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 19815,
+        "anilist_id": 19815,
+        "format": "TV",
+        "canonical_titles": [
+          "no game no life",
+          "ngnl",
+          "nogenora"
+        ],
+        "date": "2026-12-24",
+        "date_ist": "2026-12-24",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "No Game, No Life",
+        "genres": "Adventure, Comedy, Ecchi",
+        "score": 77,
+        "synopsis": "Bored with life and considering the real world to be just a “crappy game,” savvy sibling shut-ins Sora and Shiro have withdrawn into their own fantasy...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=19815&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_19815_20261224.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_19815_20261224.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 114561,
+        "anilist_id": 114561,
+        "format": "ONA",
+        "canonical_titles": [
+          "zhen hun jie 2",
+          "rakshasa street 2",
+          "zhen hun jie beiluo shimen pian"
+        ],
+        "date": "2026-12-24",
+        "date_ist": "2026-12-24",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Zhen Hun Jie 2",
+        "genres": "Action, Adventure, Drama",
+        "score": 67,
+        "synopsis": "The second season of Zhen Hun Jie.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_114561_20261224.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_114561_20261224.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "21087": "2026-12-21",
@@ -838,6 +959,32 @@
         "title": "Shuangsheng Lingtan (Donghua)",
         "sent_at_ist": "2026-12-23T09:06:34.667018+05:30"
       }
+    ],
+    "2026-12-24": [
+      {
+        "date_ist": "2026-12-24",
+        "anilist_id": 31474,
+        "category": "jp_anime",
+        "message_id": 232,
+        "title": "Devilman",
+        "sent_at_ist": "2026-12-24T09:01:33.734835+05:30"
+      },
+      {
+        "date_ist": "2026-12-24",
+        "anilist_id": 30909,
+        "category": "jp_anime",
+        "message_id": 233,
+        "title": "Gyo",
+        "sent_at_ist": "2026-12-24T09:01:35.734539+05:30"
+      },
+      {
+        "date_ist": "2026-12-24",
+        "anilist_id": 114561,
+        "category": "cn_donghua",
+        "message_id": null,
+        "title": "Zhen Hun Jie 2 (Donghua)",
+        "sent_at_ist": "2026-12-24T09:08:03.127213+05:30"
+      }
     ]
   },
   "86265": "2026-12-21",
@@ -857,5 +1004,11 @@
   "117620": "2026-12-23",
   "221222": "2026-12-23",
   "213658": "2026-12-23",
-  "98863": "2026-12-23"
+  "98863": "2026-12-23",
+  "31474": "2026-12-24",
+  "30909": "2026-12-24",
+  "59211": "2026-12-24",
+  "177689": "2026-12-24",
+  "19815": "2026-12-24",
+  "114561": "2026-12-24"
 }
