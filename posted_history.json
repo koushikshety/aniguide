@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-24T12:23:14.067075+05:30"
+        "sent_at_ist": "2026-12-25T09:01:20.960443+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-24T12:23:14.068088+05:30"
+        "sent_at_ist": "2026-12-25T09:01:20.960839+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,8 +23,170 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-24T12:23:14.068735+05:30"
+        "sent_at_ist": "2026-12-25T09:01:20.961182+05:30"
+      }
+    ],
+    "2026-12-25": [
+      {
+        "date_ist": "2026-12-25",
+        "anilist_id": 117620,
+        "category": "jp_anime",
+        "message_id": 236,
+        "title": "The Summer You Were There",
+        "sent_at_ist": "2026-12-25T09:01:35.200588+05:30"
+      },
+      {
+        "date_ist": "2026-12-25",
+        "anilist_id": 30022,
+        "category": "jp_anime",
+        "message_id": 237,
+        "title": "Rurouni Kenshin",
+        "sent_at_ist": "2026-12-25T09:01:37.262019+05:30"
+      },
+      {
+        "date_ist": "2026-12-25",
+        "anilist_id": 199418,
+        "category": "cn_donghua",
+        "message_id": null,
+        "title": "Above Myriads (Donghua)",
+        "sent_at_ist": "2026-12-25T09:07:40.372420+05:30"
       }
     ]
-  }
+  },
+  "117620": "2026-12-25",
+  "30022": "2026-12-25",
+  "30909": "2026-12-25",
+  "_shorts_posts": {
+    "2026-12-25": [
+      {
+        "id": 204362,
+        "anilist_id": 204362,
+        "format": "MOVIE",
+        "canonical_titles": [
+          "kaijuu 8 gou kanketsu hen",
+          "kaiju no 8 the final mission",
+          "kaiju no eight the final mission",
+          "kaiju no 8 final chapter",
+          "kaiju no eight final chapter"
+        ],
+        "date": "2026-12-25",
+        "date_ist": "2026-12-25",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Kaiju No. 8: The Final Mission",
+        "genres": "Action, Sci-Fi",
+        "score": 80,
+        "synopsis": "Sequel to Kaijuu 8-gou 2nd Season .",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=204362&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_204362_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_204362_20261225.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 100182,
+        "anilist_id": 100182,
+        "format": "TV",
+        "canonical_titles": [
+          "sword art online alicization",
+          "saoiii",
+          "sao3",
+          "alicization",
+          "sword art online iii",
+          "3"
+        ],
+        "date": "2026-12-25",
+        "date_ist": "2026-12-25",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Sword Art Online: Alicization",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 75,
+        "synopsis": "Kirito awakens in a vast, fantastical forest filled with towering trees.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=100182&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_100182_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_100182_20261225.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 199418,
+        "anilist_id": 199418,
+        "format": "ONA",
+        "canonical_titles": [
+          "above myriads",
+          "wan ren zhi shang",
+          "above ten thousand people"
+        ],
+        "date": "2026-12-25",
+        "date_ist": "2026-12-25",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Above Myriads",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 66,
+        "synopsis": "Yi Feng traveled to the Xianjiang Continent. Since he was born without spiritual roots, he could only survive by relying on the \"essential life skills\"...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_199418_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_199418_20261225.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "_recent_bgm": [
+    "bgm4.mp3",
+    "bgm6.mp3",
+    "bgm23.mp3"
+  ],
+  "204362": "2026-12-25",
+  "100182": "2026-12-25",
+  "_donghua_posts": {
+    "2026-12-25": [
+      {
+        "id": 199418,
+        "anilist_id": 199418,
+        "format": "ONA",
+        "canonical_titles": [
+          "above myriads",
+          "wan ren zhi shang",
+          "above ten thousand people"
+        ],
+        "date": "2026-12-25",
+        "date_ist": "2026-12-25",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Above Myriads",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 66,
+        "synopsis": "Yi Feng traveled to the Xianjiang Continent. Since he was born without spiritual roots, he could only survive by relying on the \"essential life skills\"...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_199418_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_199418_20261225.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "199418": "2026-12-25"
 }
