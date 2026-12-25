@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-25T09:01:20.960443+05:30"
+        "sent_at_ist": "2026-12-25T12:45:53.792078+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-25T09:01:20.960839+05:30"
+        "sent_at_ist": "2026-12-25T12:45:53.792407+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,163 +23,119 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-25T09:01:20.961182+05:30"
+        "sent_at_ist": "2026-12-25T12:45:53.792836+05:30"
       }
     ],
     "2026-12-25": [
       {
         "date_ist": "2026-12-25",
-        "anilist_id": 117620,
+        "anilist_id": 30909,
         "category": "jp_anime",
-        "message_id": 236,
-        "title": "The Summer You Were There",
-        "sent_at_ist": "2026-12-25T09:01:35.200588+05:30"
+        "message_id": 239,
+        "title": "Gyo",
+        "sent_at_ist": "2026-12-25T12:46:02.735648+05:30"
       },
       {
         "date_ist": "2026-12-25",
-        "anilist_id": 30022,
+        "anilist_id": 31474,
         "category": "jp_anime",
-        "message_id": 237,
-        "title": "Rurouni Kenshin",
-        "sent_at_ist": "2026-12-25T09:01:37.262019+05:30"
+        "message_id": 240,
+        "title": "Devilman",
+        "sent_at_ist": "2026-12-25T12:46:04.774645+05:30"
       },
       {
         "date_ist": "2026-12-25",
-        "anilist_id": 199418,
+        "anilist_id": 153499,
         "category": "cn_donghua",
         "message_id": null,
-        "title": "Above Myriads (Donghua)",
-        "sent_at_ist": "2026-12-25T09:07:40.372420+05:30"
+        "title": "Throne of Seal (Donghua)",
+        "sent_at_ist": "2026-12-25T12:53:54.660723+05:30"
       }
     ]
   },
-  "117620": "2026-12-25",
-  "30022": "2026-12-25",
   "30909": "2026-12-25",
+  "31474": "2026-12-25",
+  "117620": "2026-12-25",
   "_shorts_posts": {
     "2026-12-25": [
       {
-        "id": 204362,
-        "anilist_id": 204362,
-        "format": "MOVIE",
+        "id": 185407,
+        "anilist_id": 185407,
+        "format": "ONA",
         "canonical_titles": [
-          "kaijuu 8 gou kanketsu hen",
-          "kaiju no 8 the final mission",
-          "kaiju no eight the final mission",
-          "kaiju no 8 final chapter",
-          "kaiju no eight final chapter"
+          "takopi s original sin",
+          "takopii no genzai",
+          "pierwszy grzech takopiiego"
         ],
         "date": "2026-12-25",
         "date_ist": "2026-12-25",
         "category": "jp_anime",
         "countryOfOrigin": "JP",
-        "title": "Kaiju No. 8: The Final Mission",
-        "genres": "Action, Sci-Fi",
-        "score": 80,
-        "synopsis": "Sequel to Kaijuu 8-gou 2nd Season .",
+        "title": "Takopi's Original Sin",
+        "genres": "Drama, Psychological, Sci-Fi",
+        "score": 86,
+        "synopsis": "A Happy alien, Takopi, lands on Earth with one mission: to spread happiness!",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=204362&utm_source=social&utm_medium=daily_jp_anime",
-        "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_204362_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_204362_20261225.mp4",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=185407&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_185407_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_185407_20261225.mp4",
         "telegram": false,
-        "instagram": true,
-        "instagram_id": "18123953243084818",
-        "youtube": true,
-        "youtube_id": "4MZnatdgAtM"
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
       },
       {
-        "id": 100182,
-        "anilist_id": 100182,
+        "id": 221443,
+        "anilist_id": 221443,
         "format": "TV",
         "canonical_titles": [
-          "sword art online alicization",
-          "saoiii",
-          "sao3",
-          "alicization",
-          "sword art online iii",
-          "3"
+          "tsuihou sareta cheat fuyo majutsushi wa kimama na second life wo ouka suru ore wa buki dake ja naku arayuru mono ni kyouka point wo fuyo dekiru shi ore no ishi de itsudemo kouka wo kaijo dekiru kedo nokotta hitotachi daijoubu hangure hen",
+          "the laid off cheat granting mage enjoys a second lease on life thug arc",
+          "chii fuyo"
         ],
         "date": "2026-12-25",
         "date_ist": "2026-12-25",
         "category": "jp_anime",
         "countryOfOrigin": "JP",
-        "title": "Sword Art Online: Alicization",
-        "genres": "Action, Adventure, Fantasy",
-        "score": 75,
-        "synopsis": "Kirito awakens in a vast, fantastical forest filled with towering trees.",
+        "title": "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life: Thug Arc",
+        "genres": "Adventure, Comedy, Fantasy",
+        "score": 80,
+        "synopsis": "Sequel to Tsuihou Sareta Cheat Fuyo Majutsushi wa Kimama na Second Life wo Ouka Suru.: Ore wa Buki dake ja Naku, Arayuru Mono ni \"Kyouka Point\" wo Fuyo...",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=100182&utm_source=social&utm_medium=daily_jp_anime",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=221443&utm_source=social&utm_medium=daily_jp_anime",
         "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_100182_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_100182_20261225.mp4",
+        "reel_file": "reels/jp_anime_221443_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_221443_20261225.mp4",
         "telegram": false,
-        "instagram": true,
-        "instagram_id": "18107024015423288",
-        "youtube": true,
-        "youtube_id": "UUDShLGNRjE"
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
       },
       {
-        "id": 199418,
-        "anilist_id": 199418,
+        "id": 153499,
+        "anilist_id": 153499,
         "format": "ONA",
         "canonical_titles": [
-          "above myriads",
-          "wan ren zhi shang",
-          "above ten thousand people"
+          "throne of seal",
+          "shen yin wangzuo 2",
+          "throne of seal 2"
         ],
         "date": "2026-12-25",
         "date_ist": "2026-12-25",
         "category": "cn_donghua",
         "countryOfOrigin": "CN",
-        "title": "Above Myriads",
+        "title": "Throne of Seal",
         "genres": "Action, Adventure, Fantasy",
-        "score": 66,
-        "synopsis": "Yi Feng traveled to the Xianjiang Continent. Since he was born without spiritual roots, he could only survive by relying on the \"essential life skills\"...",
+        "score": 80,
+        "synopsis": "The second season of Shen Yin Wangzuo.",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
         "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
         "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_199418_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_199418_20261225.mp4",
-        "telegram": true,
-        "instagram": true,
-        "instagram_id": "18448496785180485",
-        "youtube": true,
-        "youtube_id": "q0eMMVD4Fpk"
-      }
-    ]
-  },
-  "_recent_bgm": [
-    "bgm4.mp3",
-    "bgm6.mp3",
-    "bgm23.mp3"
-  ],
-  "204362": "2026-12-25",
-  "100182": "2026-12-25",
-  "_donghua_posts": {
-    "2026-12-25": [
-      {
-        "id": 199418,
-        "anilist_id": 199418,
-        "format": "ONA",
-        "canonical_titles": [
-          "above myriads",
-          "wan ren zhi shang",
-          "above ten thousand people"
-        ],
-        "date": "2026-12-25",
-        "date_ist": "2026-12-25",
-        "category": "cn_donghua",
-        "countryOfOrigin": "CN",
-        "title": "Above Myriads",
-        "genres": "Action, Adventure, Fantasy",
-        "score": 66,
-        "synopsis": "Yi Feng traveled to the Xianjiang Continent. Since he was born without spiritual roots, he could only survive by relying on the \"essential life skills\"...",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
-        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_199418_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_199418_20261225.mp4",
+        "reel_file": "reels/donghua_153499_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_153499_20261225.mp4",
         "telegram": true,
         "instagram": false,
         "instagram_id": "",
@@ -188,5 +144,44 @@
       }
     ]
   },
-  "199418": "2026-12-25"
+  "_recent_bgm": [
+    "bgm13.mp3",
+    "bgm4.mp3",
+    "bgm22.mp3"
+  ],
+  "185407": "2026-12-25",
+  "221443": "2026-12-25",
+  "_donghua_posts": {
+    "2026-12-25": [
+      {
+        "id": 153499,
+        "anilist_id": 153499,
+        "format": "ONA",
+        "canonical_titles": [
+          "throne of seal",
+          "shen yin wangzuo 2",
+          "throne of seal 2"
+        ],
+        "date": "2026-12-25",
+        "date_ist": "2026-12-25",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Throne of Seal",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 80,
+        "synopsis": "The second season of Shen Yin Wangzuo.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_153499_20261225.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_153499_20261225.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "153499": "2026-12-25"
 }
