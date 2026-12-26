@@ -138,10 +138,10 @@
         "reel_file": "reels/donghua_141899_20261226.mp4",
         "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141899_20261226.mp4",
         "telegram": true,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18214476445370873",
+        "youtube": true,
+        "youtube_id": "ZWqa5MVT1OU"
       }
     ]
   },
