@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-25T12:45:53.792078+05:30"
+        "sent_at_ist": "2026-12-26T09:01:42.221220+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-25T12:45:53.792407+05:30"
+        "sent_at_ist": "2026-12-26T09:01:42.221593+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,158 +23,120 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-25T12:45:53.792836+05:30"
+        "sent_at_ist": "2026-12-26T09:01:42.221957+05:30"
       }
     ],
-    "2026-12-25": [
+    "2026-12-26": [
       {
-        "date_ist": "2026-12-25",
-        "anilist_id": 30909,
+        "date_ist": "2026-12-26",
+        "anilist_id": 101517,
         "category": "jp_anime",
-        "message_id": 239,
-        "title": "Gyo",
-        "sent_at_ist": "2026-12-25T12:46:02.735648+05:30"
+        "message_id": 244,
+        "title": "Jujutsu Kaisen",
+        "sent_at_ist": "2026-12-26T09:01:49.623555+05:30"
       },
       {
-        "date_ist": "2026-12-25",
-        "anilist_id": 31474,
+        "date_ist": "2026-12-26",
+        "anilist_id": 105778,
         "category": "jp_anime",
-        "message_id": 240,
-        "title": "Devilman",
-        "sent_at_ist": "2026-12-25T12:46:04.774645+05:30"
+        "message_id": 245,
+        "title": "Chainsaw Man",
+        "sent_at_ist": "2026-12-26T09:01:52.218846+05:30"
       },
       {
-        "date_ist": "2026-12-25",
-        "anilist_id": 153499,
+        "date_ist": "2026-12-26",
+        "anilist_id": 141899,
         "category": "cn_donghua",
         "message_id": null,
-        "title": "Throne of Seal (Donghua)",
-        "sent_at_ist": "2026-12-25T12:53:54.660723+05:30"
+        "title": "Busted! Darklord (Donghua)",
+        "sent_at_ist": "2026-12-26T09:08:26.519237+05:30"
       }
     ]
   },
-  "30909": "2026-12-25",
-  "31474": "2026-12-25",
-  "117620": "2026-12-25",
+  "101517": "2026-12-26",
+  "105778": "2026-12-26",
+  "87216": "2026-12-26",
   "_shorts_posts": {
-    "2026-12-25": [
+    "2026-12-26": [
       {
-        "id": 185407,
-        "anilist_id": 185407,
-        "format": "ONA",
-        "canonical_titles": [
-          "takopi s original sin",
-          "takopii no genzai",
-          "pierwszy grzech takopiiego"
-        ],
-        "date": "2026-12-25",
-        "date_ist": "2026-12-25",
-        "category": "jp_anime",
-        "countryOfOrigin": "JP",
-        "title": "Takopi's Original Sin",
-        "genres": "Drama, Psychological, Sci-Fi",
-        "score": 86,
-        "synopsis": "A Happy alien, Takopi, lands on Earth with one mission: to spread happiness!",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=185407&utm_source=social&utm_medium=daily_jp_anime",
-        "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_185407_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_185407_20261225.mp4",
-        "telegram": false,
-        "instagram": true,
-        "instagram_id": "18130868488912741",
-        "youtube": true,
-        "youtube_id": "ZtbD0LAyrRA"
-      },
-      {
-        "id": 221443,
-        "anilist_id": 221443,
+        "id": 178083,
+        "anilist_id": 178083,
         "format": "TV",
         "canonical_titles": [
-          "tsuihou sareta cheat fuyo majutsushi wa kimama na second life wo ouka suru ore wa buki dake ja naku arayuru mono ni kyouka point wo fuyo dekiru shi ore no ishi de itsudemo kouka wo kaijo dekiru kedo nokotta hitotachi daijoubu hangure hen",
-          "the laid off cheat granting mage enjoys a second lease on life thug arc",
-          "chii fuyo"
+          "tokyo revengers war of the three titans arc",
+          "tokyo revengers santen sensou hen",
+          "tokyo revengers sequel",
+          "tokyo revengers wojna trzech tytan w"
         ],
-        "date": "2026-12-25",
-        "date_ist": "2026-12-25",
+        "date": "2026-12-26",
+        "date_ist": "2026-12-26",
         "category": "jp_anime",
         "countryOfOrigin": "JP",
-        "title": "The Laid-Off Cheat-Granting Mage Enjoys a Second Lease on Life: Thug Arc",
-        "genres": "Adventure, Comedy, Fantasy",
-        "score": 80,
-        "synopsis": "Sequel to Tsuihou Sareta Cheat Fuyo Majutsushi wa Kimama na Second Life wo Ouka Suru.: Ore wa Buki dake ja Naku, Arayuru Mono ni \"Kyouka Point\" wo Fuyo...",
+        "title": "Tokyo Revengers: War of the Three Titans Arc",
+        "genres": "Action, Drama, Romance",
+        "score": 78,
+        "synopsis": "Sequel to Tokyo Revengers: Tenjiku-hen .",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=221443&utm_source=social&utm_medium=daily_jp_anime",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=178083&utm_source=social&utm_medium=daily_jp_anime",
         "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_221443_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_221443_20261225.mp4",
+        "reel_file": "reels/jp_anime_178083_20261226.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_178083_20261226.mp4",
         "telegram": false,
-        "instagram": true,
-        "instagram_id": "17918349630581359",
-        "youtube": true,
-        "youtube_id": "kxlFFnNQNy4"
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
       },
       {
-        "id": 153499,
-        "anilist_id": 153499,
-        "format": "ONA",
+        "id": 221606,
+        "anilist_id": 221606,
+        "format": "TV",
         "canonical_titles": [
-          "throne of seal",
-          "shen yin wangzuo 2",
-          "throne of seal 2"
+          "hotaru no yomeiri",
+          "firefly wedding",
+          "2",
+          "hotayome 2"
         ],
-        "date": "2026-12-25",
-        "date_ist": "2026-12-25",
-        "category": "cn_donghua",
-        "countryOfOrigin": "CN",
-        "title": "Throne of Seal",
-        "genres": "Action, Adventure, Fantasy",
+        "date": "2026-12-26",
+        "date_ist": "2026-12-26",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Firefly Wedding Season 2",
+        "genres": "Drama, Romance",
         "score": 80,
-        "synopsis": "The second season of Shen Yin Wangzuo.",
+        "synopsis": "The second season of Hotaru no Yomeiri .",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
-        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_153499_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_153499_20261225.mp4",
-        "telegram": true,
-        "instagram": true,
-        "instagram_id": "18464696503193624",
-        "youtube": true,
-        "youtube_id": "1y-J0-gjEsk"
-      }
-    ]
-  },
-  "_recent_bgm": [
-    "bgm13.mp3",
-    "bgm4.mp3",
-    "bgm22.mp3"
-  ],
-  "185407": "2026-12-25",
-  "221443": "2026-12-25",
-  "_donghua_posts": {
-    "2026-12-25": [
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=221606&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_221606_20261226.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_221606_20261226.mp4",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
       {
-        "id": 153499,
-        "anilist_id": 153499,
+        "id": 141899,
+        "anilist_id": 141899,
         "format": "ONA",
         "canonical_titles": [
-          "throne of seal",
-          "shen yin wangzuo 2",
-          "throne of seal 2"
+          "busted darklord",
+          "xiao motou baolu la"
         ],
-        "date": "2026-12-25",
-        "date_ist": "2026-12-25",
+        "date": "2026-12-26",
+        "date_ist": "2026-12-26",
         "category": "cn_donghua",
         "countryOfOrigin": "CN",
-        "title": "Throne of Seal",
-        "genres": "Action, Adventure, Fantasy",
-        "score": 80,
-        "synopsis": "The second season of Shen Yin Wangzuo.",
+        "title": "Busted! Darklord",
+        "genres": "Comedy, Fantasy",
+        "score": 62,
+        "synopsis": "In an attempt for survival, Yu Renjie, the son of the demon lord, was ordered to enter Hero's Academy which only recruits distinguished and upright...",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
         "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
         "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_153499_20261225.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_153499_20261225.mp4",
+        "reel_file": "reels/donghua_141899_20261226.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141899_20261226.mp4",
         "telegram": true,
         "instagram": false,
         "instagram_id": "",
@@ -183,5 +145,43 @@
       }
     ]
   },
-  "153499": "2026-12-25"
+  "_recent_bgm": [
+    "bgm23.mp3",
+    "bgm2.mp3",
+    "bgm17.mp3"
+  ],
+  "178083": "2026-12-26",
+  "221606": "2026-12-26",
+  "_donghua_posts": {
+    "2026-12-26": [
+      {
+        "id": 141899,
+        "anilist_id": 141899,
+        "format": "ONA",
+        "canonical_titles": [
+          "busted darklord",
+          "xiao motou baolu la"
+        ],
+        "date": "2026-12-26",
+        "date_ist": "2026-12-26",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Busted! Darklord",
+        "genres": "Comedy, Fantasy",
+        "score": 62,
+        "synopsis": "In an attempt for survival, Yu Renjie, the son of the demon lord, was ordered to enter Hero's Academy which only recruits distinguished and upright...",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_141899_20261226.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141899_20261226.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "141899": "2026-12-26"
 }
