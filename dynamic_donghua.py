@@ -20,6 +20,7 @@ from generate_rss import (
     SHORTS_DAILY_QUOTA,
     SHORTS_HISTORY_KEY,
     build_blocked_lock,
+    build_fullbleed_cover,
     build_graphic,
     build_reel_slide2,
     can_post_to_telegram,
@@ -38,6 +39,7 @@ from generate_rss import (
     record_telegram_post,
     sanitize_text,
     save_history,
+    select_best_cover_image,
 )
 
 ANILIST_API = "https://graphql.anilist.co"
@@ -63,6 +65,7 @@ query ($page: Int, $perPage: Int) {
       averageScore
       description(asHtml: false)
       coverImage { extraLarge large }
+      bannerImage
     }
   }
 }
@@ -74,25 +77,39 @@ def _cover_url(item):
     return cov.get("extraLarge") or cov.get("large") or ""
 
 
-def _cleanup_old_donghua_reels(keep_paths):
-    """Remove previous days' generated Donghua MP4s while keeping all of today's reels."""
+def _cleanup_old_donghua_reels(keep_paths, keep_cover_paths=None):
+    """Remove previous days' generated Donghua MP4s and covers while keeping all of today's files."""
     keep_abs = {os.path.abspath(p) for p in keep_paths if p}
+    keep_cov_abs = {os.path.abspath(p) for p in (keep_cover_paths or []) if p}
     for old_path in glob.glob(os.path.join(REELS_DIR, "donghua_*.mp4")):
         if os.path.abspath(old_path) not in keep_abs:
             try:
                 os.remove(old_path)
             except OSError as err:
                 print(f"[Donghua] Failed removing old reel {old_path}: {err}")
+    for old_cov in glob.glob(os.path.join(REELS_DIR, "donghua_*_cover.jpg")):
+        if os.path.abspath(old_cov) not in keep_cov_abs:
+            try:
+                os.remove(old_cov)
+            except OSError as err:
+                print(f"[Donghua] Failed removing old cover {old_cov}: {err}")
 
 
-def _generate_donghua_reel(item, reel_path, history=None):
-    """Build the 1080x1920 30fps MP4 reel for a daily Donghua item."""
-    if os.path.exists(reel_path) and os.path.getsize(reel_path) > 0:
+def _generate_donghua_reel(item, reel_path, history=None, cover_path=None):
+    """Build the 1080x1920 30fps MP4 reel and full-bleed cover for a daily Donghua item."""
+    reel_exists = os.path.exists(reel_path) and os.path.getsize(reel_path) > 0
+    cover_exists = bool(cover_path and os.path.exists(cover_path) and os.path.getsize(cover_path) > 0)
+    if reel_exists and (not cover_path or cover_exists):
         print(f"[Donghua] Reusing existing reel: {reel_path}")
         return True
 
-    img_url = _cover_url(item)
-    if not img_url:
+    cov_obj = item.get("coverImage") or {}
+    candidate_urls = [
+        u.strip()
+        for u in (cov_obj.get("extraLarge"), cov_obj.get("large"), item.get("bannerImage"))
+        if u and str(u).strip()
+    ]
+    if not candidate_urls:
         print("[Donghua] No cover image available for reel generation.")
         return False
 
@@ -106,18 +123,27 @@ def _generate_donghua_reel(item, reel_path, history=None):
     tmp_s2 = os.path.join(REELS_DIR, f"tmp_donghua_{item['id']}_2.jpg")
     extra_crop_paths = []
     try:
-        req = urllib.request.Request(img_url, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            cover = Image.open(io.BytesIO(resp.read())).convert("RGB")
-        pool_imgs = [cover]
-        banner_url = (item.get("bannerImage") or "").strip()
-        if banner_url:
+        pool_imgs = []
+        for curl in candidate_urls:
             try:
-                breq = urllib.request.Request(banner_url, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
-                with urllib.request.urlopen(breq, timeout=15) as bresp:
-                    pool_imgs.append(Image.open(io.BytesIO(bresp.read())).convert("RGB"))
+                req = urllib.request.Request(curl, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    pool_imgs.append(Image.open(io.BytesIO(resp.read())).convert("RGB"))
             except Exception:
                 pass
+        if not pool_imgs:
+            print(f"[Donghua] Failed downloading official artwork for {title}.")
+            return False
+
+        cover = select_best_cover_image(pool_imgs, prefer_portrait=True) or pool_imgs[0]
+        if cover_path and not cover_exists:
+            build_fullbleed_cover(cover, cover_path)
+            cover_exists = os.path.exists(cover_path) and os.path.getsize(cover_path) > 0
+
+        if reel_exists:
+            print(f"[Donghua] Reusing existing reel (generated missing cover): {reel_path}")
+            return True
+
         build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="DONGHUA")
         build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="DONGHUA")
         extra_crop_paths = generate_multicrop_cards(
@@ -142,6 +168,7 @@ def _generate_donghua_reel(item, reel_path, history=None):
             is_upcoming=is_upcoming_movie(item) if (item.get("format") == "MOVIE") else False,
             days_since_release=compute_days_since_release(item) if (item.get("format") == "MOVIE") else None,
             extra_slides=extra_crop_paths,
+            cover_frame_path=cover_path if cover_exists else None,
         )
         print(f"[Donghua] Generated reel: {reel_path}")
         return True
@@ -284,6 +311,7 @@ def update_daily_donghua(post_to_telegram_fn=None):
 
     today_entries = []
     keep_reel_paths = set()
+    keep_cover_paths = set()
 
     for m in items:
         title = sanitize_text(pick_english_friendly_title(m, fallback="Top Donghua"))
@@ -311,9 +339,14 @@ def update_daily_donghua(post_to_telegram_fn=None):
         prev = existing_by_id.get(m.get("id"), {})
         reel_filename = f"donghua_{m['id']}_{date_tag}.mp4"
         reel_path = f"{REELS_DIR}/{reel_filename}"
-        reel_ok = _generate_donghua_reel(m, reel_path, history=history)
+        cover_filename = f"donghua_{m['id']}_{date_tag}_cover.jpg"
+        cover_path = f"{REELS_DIR}/{cover_filename}"
+        reel_ok = _generate_donghua_reel(m, reel_path, history=history, cover_path=cover_path)
+        cover_ok = reel_ok and os.path.exists(cover_path) and os.path.getsize(cover_path) > 0
         if reel_ok:
             keep_reel_paths.add(reel_path)
+        if cover_ok:
+            keep_cover_paths.add(cover_path)
 
         tg_done = bool(prev.get("telegram"))
         if post_to_telegram_fn:
@@ -372,6 +405,8 @@ def update_daily_donghua(post_to_telegram_fn=None):
             "hashtags": "#donghua #DonghuaMovie #manhua #anime #komavelt #shorts" if is_movie else DONGHUA_HASHTAGS,
             "reel_file": reel_path if reel_ok else "",
             "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}" if reel_ok else "",
+            "cover_file": cover_path if cover_ok else "",
+            "cover_url": f"{RAW_BASE}{REELS_DIR}/{cover_filename}" if cover_ok else "",
             "telegram": tg_done,
             "instagram": bool(prev.get("instagram")),
             "instagram_id": prev.get("instagram_id", ""),
@@ -379,7 +414,7 @@ def update_daily_donghua(post_to_telegram_fn=None):
             "youtube_id": prev.get("youtube_id", ""),
         })
 
-    _cleanup_old_donghua_reels(keep_reel_paths)
+    _cleanup_old_donghua_reels(keep_reel_paths, keep_cover_paths=keep_cover_paths)
 
     if today_entries:
         donghua_history[today_iso] = today_entries

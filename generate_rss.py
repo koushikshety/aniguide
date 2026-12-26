@@ -21,9 +21,9 @@ TELEGRAM_DAILY_CAP = {"jp_anime": 2, "cn_donghua": 1}
 TELEGRAM_TOTAL_DAILY_CAP = 3
 
 try:
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
 except ImportError:  # Allows generate_sitemap() to run without Pillow
-    Image = ImageDraw = ImageFilter = ImageFont = ImageOps = None
+    Image = ImageDraw = ImageFilter = ImageFont = ImageOps = ImageStat = None
 
 SITE_URL = "https://aniguide.aniguide-hub.workers.dev/"
 RAW_BASE = "https://koushikshety.github.io/aniguide/"
@@ -505,6 +505,87 @@ def fit_cover_image(img, target_w, target_h, focal_x=0.5, focal_y=0.5):
     )
 
 
+def score_cover_candidate(img, prefer_portrait=True):
+    """Deterministically score a candidate cover image on resolution, aspect ratio, richness, and borders."""
+    if img is None or Image is None:
+        return -1e9
+    try:
+        w, h = img.size
+    except Exception:
+        return -1e9
+    if w <= 0 or h <= 0:
+        return -1e9
+
+    # 1. Resolution score (favor high-res extraLarge posters; penalize tiny thumbnails)
+    area = float(w * h)
+    res_score = min(area / 1_400_000.0, 1.5) * 40.0
+    if min(w, h) < 300:
+        res_score -= 25.0
+
+    # 2. Aspect ratio score (strongly favor portrait 0.65-0.80 key visuals when prefer_portrait=True)
+    ratio = w / float(h)
+    if prefer_portrait:
+        if 0.55 <= ratio <= 0.85:
+            aspect_score = 45.0 - abs(ratio - 0.70) * 30.0
+        elif ratio <= 1.20:
+            if ratio > 0.85:
+                aspect_score = 15.0 - (ratio - 0.85) * 50.0
+            else:
+                aspect_score = 10.0 - min((0.55 - ratio) * 40.0, 40.0)
+        else:
+            aspect_score = -40.0 - min((ratio - 1.20) * 25.0, 60.0)
+    else:
+        aspect_score = 40.0 - min(abs(ratio - 1.50) * 25.0, 80.0)
+
+    # 3. Contrast & sharpness richness (avoid flat/washed-out frames)
+    gray = img.convert("L")
+    sample = gray.copy()
+    sample.thumbnail((320, 320))
+    contrast = ImageStat.Stat(sample).stddev[0]
+    edges = sample.filter(ImageFilter.FIND_EDGES)
+    sharpness = ImageStat.Stat(edges).mean[0]
+    richness_score = min(contrast / 55.0, 1.2) * 15.0 + min(sharpness / 25.0, 1.2) * 10.0
+    if contrast < 10.0:
+        richness_score -= 25.0
+
+    # 4. Dark letterbox / pillarbox border penalty
+    sw, sh = sample.size
+    border_penalty = 0.0
+    if sw >= 20 and sh >= 20:
+        pad_x = max(2, int(sw * 0.06))
+        pad_y = max(2, int(sh * 0.06))
+        top_s = ImageStat.Stat(sample.crop((0, 0, sw, pad_y)))
+        bot_s = ImageStat.Stat(sample.crop((0, sh - pad_y, sw, sh)))
+        left_s = ImageStat.Stat(sample.crop((0, 0, pad_x, sh)))
+        right_s = ImageStat.Stat(sample.crop((sw - pad_x, 0, sw, sh)))
+        if (top_s.mean[0] < 18.0 and top_s.stddev[0] < 8.0) or (bot_s.mean[0] < 18.0 and bot_s.stddev[0] < 8.0):
+            border_penalty += 12.5
+        if (left_s.mean[0] < 18.0 and left_s.stddev[0] < 8.0) or (right_s.mean[0] < 18.0 and right_s.stddev[0] < 8.0):
+            border_penalty += 12.5
+
+    return round(res_score + aspect_score + richness_score - border_penalty, 4)
+
+
+def select_best_cover_image(candidates, prefer_portrait=True):
+    """Select the highest-scoring official artwork candidate."""
+    valid = [im for im in (candidates or []) if im is not None and hasattr(im, "size")]
+    if not valid:
+        return None
+    return max(valid, key=lambda im: score_cover_candidate(im, prefer_portrait=prefer_portrait))
+
+
+def build_fullbleed_cover(cover_img, out_path):
+    """Render a clean, full-bleed 1080x1920 official poster cover with upper-third focal framing."""
+    if cover_img is None or Image is None:
+        raise ValueError("cover_img and Pillow are required for build_fullbleed_cover")
+    out_dir = os.path.dirname(os.path.abspath(out_path))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    fitted = fit_cover_image(cover_img.convert("RGB"), 1080, 1920, focal_x=0.5, focal_y=0.30)
+    fitted.save(out_path, "JPEG", quality=92)
+    return out_path
+
+
 def generate_multicrop_cards(cover_images, out_dir, prefix="card", media_label="ANIME", target_count=6):
     """Generate 5-6 visually distinct 1080x1920 cover-cropped card frames across poster/banner/characters."""
     if not cover_images or Image is None:
@@ -698,6 +779,41 @@ def synthesize_micro_sfx_wav(out_wav, total_dur, cut_times=None, chime_times=Non
     return None
 
 
+def _shift_ass_timestamps(ass_path, offset_sec):
+    """Shift all ASS Dialogue Start/End timestamps forward by offset_sec."""
+    if not offset_sec or float(offset_sec) == 0.0 or not os.path.exists(ass_path):
+        return
+    offset = float(offset_sec)
+
+    def _parse_ts(ts):
+        h, m, s = ts.strip().split(":")
+        return int(h) * 3600.0 + int(m) * 60.0 + float(s)
+
+    def _fmt_ts(sec):
+        sec = max(0.0, float(sec))
+        h = int(sec // 3600)
+        m = int((sec % 3600) // 60)
+        s = sec - h * 3600 - m * 60
+        return f"{h}:{m:02d}:{s:05.2f}"
+
+    with open(ass_path, "r", encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    out_lines = []
+    for line in lines:
+        if line.startswith("Dialogue:"):
+            parts = line.split(",", 9)
+            if len(parts) >= 10:
+                try:
+                    parts[1] = _fmt_ts(_parse_ts(parts[1]) + offset)
+                    parts[2] = _fmt_ts(_parse_ts(parts[2]) + offset)
+                    line = ",".join(parts)
+                except ValueError:
+                    pass
+        out_lines.append(line)
+    with open(ass_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(out_lines) + "\n")
+
+
 def create_reel_video(
     slide1_path,
     slide2_path,
@@ -713,6 +829,7 @@ def create_reel_video(
     is_upcoming=False,
     days_since_release=None,
     extra_slides=None,
+    cover_frame_path=None,
 ):
     """Render a 1080x1920 30fps reel with balanced 2.4-3.6s card swaps, KomaVelt branding, Gemini 3.8 voiceover,
     one-word SKILL.md captions, mood-matched Music/, ffmpeg micro-SFX, and -14 LUFS mastering.
@@ -721,6 +838,8 @@ def create_reel_video(
 
     fps = 30
     fade_dur = 0.25
+    has_cover_hold = bool(cover_frame_path and os.path.exists(cover_frame_path))
+    cover_hold = 0.15 if has_cover_hold else 0.0
     base_dir = os.path.dirname(os.path.abspath(mp4_path)) or "."
     stem = os.path.splitext(os.path.basename(mp4_path))[0]
     voice_wav = os.path.join(base_dir, f"tmp_{stem}_voice.wav")
@@ -748,17 +867,22 @@ def create_reel_video(
 
         # Keep safe 0.35s trailing pad after last spoken word so final words/captions never clip
         if voice_info and os.path.exists(voice_wav):
-            last_word_end = float(voice_info.get("last_word_end") or voice_info["duration_sec"])
-            total_dur = max(12.0, float(voice_info["duration_sec"]), last_word_end + 0.35)
+            raw_last_word_end = float(voice_info.get("last_word_end") or voice_info["duration_sec"])
+            last_word_end = raw_last_word_end + cover_hold
+            total_dur = max(12.0, float(voice_info["duration_sec"]) + cover_hold, last_word_end + 0.35)
+            if cover_hold > 0 and os.path.exists(ass_path):
+                _shift_ass_timestamps(ass_path, cover_hold)
         else:
+            last_word_end = None
             total_dur = 12.0
 
-        # Decouple visual card pacing: evenly distribute total_dur across balanced 2.4s-3.6s cards
-        card_schedule = compute_balanced_card_schedule(total_dur, target_card_sec=3.0, min_cards=5)
+        # Decouple visual card pacing: evenly distribute (total_dur - cover_hold) across balanced 2.4s-3.6s cards
+        raw_schedule = compute_balanced_card_schedule(max(2.4, total_dur - cover_hold), target_card_sec=3.0, min_cards=5)
+        card_schedule = [(round(t0 + cover_hold, 3), d) for t0, d in raw_schedule]
         cut_times = [round(t0, 3) for t0, _ in card_schedule[1:]]
 
-        turn_t = round(total_dur * 0.50, 2)
-        cta_t = round(max(turn_t + 2.0, total_dur * 0.80), 2)
+        turn_t = round(cover_hold + (total_dur - cover_hold) * 0.50, 2)
+        cta_t = round(max(turn_t + 2.0, cover_hold + (total_dur - cover_hold) * 0.80), 2)
         chime_times = [turn_t, cta_t]
         has_sfx = synthesize_micro_sfx_wav(sfx_wav, total_dur, cut_times=cut_times, chime_times=chime_times) is not None
 
@@ -779,6 +903,11 @@ def create_reel_video(
         for sp in all_slides:
             inputs.extend(["-loop", "1", "-t", f"{slide_dur}", "-i", sp])
         next_in = len(all_slides)
+        cover_in = None
+        if has_cover_hold:
+            inputs.extend(["-loop", "1", "-t", f"{cover_hold + 0.10:.2f}", "-i", cover_frame_path])
+            cover_in = next_in
+            next_in += 1
         logo_in = None
         if has_logo:
             inputs.extend(["-loop", "1", "-t", f"{total_dur}", "-i", logo_path])
@@ -816,20 +945,21 @@ def create_reel_video(
                 cur_stream = out_lbl
 
         v_parts.append(
-            f"{cur_stream}eq=brightness=0.08:enable='between(t,0,0.15)+between(t,{turn_t:.2f},{turn_t + 0.15:.2f})'[vbase]"
+            f"{cur_stream}eq=brightness=0.08:enable='between(t,{cover_hold:.2f},{cover_hold + 0.15:.2f})+between(t,{turn_t:.2f},{turn_t + 0.15:.2f})'[vbase]"
         )
         v_chain = ";".join(v_parts)
 
         if logo_in is not None:
+            logo_enable = f":enable='gte(t,{cover_hold:.2f})'" if cover_hold > 0 else ""
             v_chain += (
                 f";[{logo_in}:v]scale=96:-1,format=rgba,colorchannelmixer=aa=0.75[klogo];"
-                "[vbase][klogo]overlay=W-w-44:145:shortest=1[vbrand]"
+                f"[vbase][klogo]overlay=W-w-44:145{logo_enable}:shortest=1[vbrand]"
             )
             cur_v = "[vbrand]"
         else:
             cur_v = "[vbase]"
 
-        # Render 0-4.5s hook_banner at y=170, then switch cleanly to series_header + series_badge pill after 4.5s
+        # Render 0-4.5s hook_banner at y=170 (after cover_hold), then switch cleanly to series_header + series_badge pill
         # Top zone y=130..310 is reserved exclusively for this unified ffmpeg header + top-right K logo.
         script_meta = (voice_info or {}).get("script") or {}
         series_badge = str(script_meta.get("series_badge") or "").strip()
@@ -848,7 +978,7 @@ def create_reel_video(
             v_filters.append(
                 f"drawtext={font_opt}textfile='{esc_hb}':expansion=none:"
                 "fontsize=44:fontcolor=0xFFD54F:borderw=6:bordercolor=0x000000:"
-                "x=(w-text_w)/2:y=180:enable='between(t,0,4.5)'"
+                f"x=(w-text_w)/2:y=180:enable='between(t,{cover_hold:.2f},{cover_hold + 4.5:.2f})'"
             )
         if series_badge:
             with open(sb_txt, "w", encoding="utf-8") as f:
@@ -858,14 +988,14 @@ def create_reel_video(
                 f"drawtext={font_opt}textfile='{esc_sb}':expansion=none:"
                 "fontsize=24:fontcolor=0xFFFFFF:borderw=3:bordercolor=0x000000:"
                 "box=1:boxcolor=0x00E5FF@0.30:boxborderw=10:"
-                "x=(w-text_w)/2:y=135:enable='gte(t,4.5)'"
+                f"x=(w-text_w)/2:y=135:enable='gte(t,{cover_hold + 4.5:.2f})'"
             )
         if series_header:
             sh_clean = series_header if len(series_header) <= 34 else series_header[:31].rstrip() + "..."
             with open(sh_txt, "w", encoding="utf-8") as f:
                 f.write(sh_clean)
             esc_sh = sh_txt.replace("\\", "/").replace(":", "\\:")
-            sh_enable = "gte(t,4.5)" if hook_banner else "gte(t,0)"
+            sh_enable = f"gte(t,{cover_hold + 4.5:.2f})" if hook_banner else f"gte(t,{cover_hold:.2f})"
             v_filters.append(
                 f"drawtext={font_opt}textfile='{esc_sh}':expansion=none:"
                 "fontsize=32:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
@@ -879,27 +1009,29 @@ def create_reel_video(
             with open(fb_card_txt, "w", encoding="utf-8") as f:
                 f.write(wrapped_syn)
             esc_fb = fb_card_txt.replace("\\", "/").replace(":", "\\:")
+            fb_enable = f":enable='gte(t,{cover_hold:.2f})'" if cover_hold > 0 else ""
             v_filters.append(
-                "drawbox=x=90:y=1400:w=900:h=240:color=0x10131F@0.92:t=fill"
+                f"drawbox=x=90:y=1400:w=900:h=240:color=0x10131F@0.92:t=fill{fb_enable}"
             )
             v_filters.append(
-                "drawbox=x=90:y=1400:w=900:h=240:color=0x00C8E6@0.65:t=3"
+                f"drawbox=x=90:y=1400:w=900:h=240:color=0x00C8E6@0.65:t=3{fb_enable}"
             )
             v_filters.append(
                 f"drawtext={reg_font_opt}textfile='{esc_fb}':expansion=none:"
                 "fontsize=30:fontcolor=0xF8FAFC:line_spacing=12:"
-                "x=(w-text_w)/2:y=1435"
+                f"x=(w-text_w)/2:y=1435{fb_enable}"
             )
 
         # Smooth drifting @KomaVeltMangaHub plain text watermark (alpha=0.23, x 16%-66%, y 27%-48%)
         with open(wm_txt, "w", encoding="utf-8") as f:
             f.write("@KomaVeltMangaHub")
         esc_wm = wm_txt.replace("\\", "/").replace(":", "\\:")
+        wm_enable = f":enable='gte(t,{cover_hold:.2f})'" if cover_hold > 0 else ""
         v_filters.append(
             f"drawtext={font_opt}textfile='{esc_wm}':expansion=none:"
             "fontsize=26:fontcolor=0xFFFFFF@0.23:borderw=1:bordercolor=0x000000@0.28:"
             "x='0.16*w+0.50*(w-text_w)*(0.5+0.5*sin(t*0.47))':"
-            "y='0.27*h+0.21*h*(0.5+0.5*cos(t*0.37))'"
+            f"y='0.27*h+0.21*h*(0.5+0.5*cos(t*0.37))'{wm_enable}"
         )
 
         if v_filters:
@@ -910,8 +1042,17 @@ def create_reel_video(
         if voice_info and os.path.exists(ass_path):
             esc_ass = ass_path.replace("\\", "/").replace(":", "\\:")
             v_chain += f",ass='{esc_ass}'"
-        v_chain += ",format=yuv420p[v]"
+        if cover_in is not None:
+            v_chain += (
+                f"[vmain];[{cover_in}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+                f"crop=1080:1920,setsar=1[cov0];"
+                f"[vmain][cov0]overlay=0:0:enable='lt(t,{cover_hold:.2f})':eof_action=pass,format=yuv420p[v]"
+            )
+        else:
+            v_chain += ",format=yuv420p[v]"
 
+        delay_ms = int(round(cover_hold * 1000))
+        v_delay_filter = f"adelay={delay_ms}|{delay_ms}," if delay_ms > 0 else ""
         fade_out_st = max(0.5, round(total_dur - 1.2, 2))
         dip_expr = (
             f",volume=enable='between(t,{max(0.0, turn_t - 0.15):.2f},{min(total_dur, turn_t + 1.5):.2f})':volume=0.63"
@@ -927,7 +1068,7 @@ def create_reel_video(
                 s_in = next_in
                 inputs.extend(["-i", sfx_wav])
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{v_in}:a]{v_delay_filter}loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
                     f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
                     f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
@@ -937,7 +1078,7 @@ def create_reel_video(
                 )
             else:
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{v_in}:a]{v_delay_filter}loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
                     f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
                     f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
@@ -952,13 +1093,13 @@ def create_reel_video(
                 s_in = next_in
                 inputs.extend(["-i", sfx_wav])
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
+                    f"[{v_in}:a]{v_delay_filter}loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{s_in}:a]aformat=channel_layouts=stereo,volume=0.13[sfxnorm];"
                     f"[vnorm][sfxnorm]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.0:LRA=3[a]"
                 )
             else:
                 a_chain = (
-                    f"[{v_in}:a]loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},"
+                    f"[{v_in}:a]{v_delay_filter}loudnorm=I=-14:TP=-1.0:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},"
                     f"aformat=channel_layouts=stereo[a]"
                 )
         elif bgm:
@@ -997,12 +1138,13 @@ def create_reel_video(
             for b in ((voice_info or {}).get("script") or {}).get("beats", [])
             if b.get("display_text")
         ).strip()
+        qg_cards = [*all_slides, cover_frame_path] if has_cover_hold else all_slides
         qg_ok, qg_violations = run_quality_gate(
             mp4_path,
             ass_path=ass_path if (voice_info and os.path.exists(ass_path)) else None,
-            card_paths=all_slides,
+            card_paths=qg_cards,
             clean_script_text=clean_script_text or None,
-            last_word_end=float(voice_info.get("last_word_end") or 0.0) if voice_info else None,
+            last_word_end=last_word_end,
             final_duration=total_dur,
             expected_card_ratio=9.0 / 16.0,
         )
@@ -1461,6 +1603,7 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
       synonyms
       description(asHtml: false)
       coverImage { extraLarge large }
+      bannerImage
       genres
       averageScore
     }
@@ -1482,6 +1625,7 @@ query ($page: Int, $perPage: Int, $country: CountryCode, $gt: FuzzyDateInt, $lt:
       synonyms
       description(asHtml: false)
       coverImage { extraLarge large }
+      bannerImage
       genres
       averageScore
     }
@@ -1840,6 +1984,7 @@ def prepare_daily_jp_anime_shorts(history):
         return existing_jp
 
     keep_paths = {os.path.abspath(e.get("reel_file", "")) for e in existing_jp if e.get("reel_file")}
+    keep_covers = {os.path.abspath(e.get("cover_file", "")) for e in existing_jp if e.get("cover_file")}
     for m in items:
         if m.get("countryOfOrigin") != "JP":
             continue
@@ -1847,56 +1992,63 @@ def prepare_daily_jp_anime_shorts(history):
         genres = sanitize_text(", ".join((m.get("genres") or ["Action", "Adventure"])[:3]))
         score = m.get("averageScore") or 80
         short_desc = clean_hook_sentence(m.get("description") or "", max_chars=155)
-        raw_img = (m.get("coverImage") or {}).get("extraLarge") or (m.get("coverImage") or {}).get("large") or ""
-        if not raw_img:
+        cov_obj = m.get("coverImage") or {}
+        candidate_urls = [u.strip() for u in (cov_obj.get("extraLarge"), cov_obj.get("large"), m.get("bannerImage")) if u and str(u).strip()]
+        if not candidate_urls:
             continue
 
         reel_filename = f"jp_anime_{m['id']}_{date_tag}.mp4"
         reel_path = f"{REELS_DIR}/{reel_filename}"
+        cover_filename = f"jp_anime_{m['id']}_{date_tag}_cover.jpg"
+        cover_path = f"{REELS_DIR}/{cover_filename}"
         tmp_s1 = os.path.join(REELS_DIR, f"tmp_jp_{m['id']}_1.jpg")
         tmp_s2 = os.path.join(REELS_DIR, f"tmp_jp_{m['id']}_2.jpg")
         extra_crop_paths = []
         reel_ok = os.path.exists(reel_path) and os.path.getsize(reel_path) > 0
-        if not reel_ok:
+        cover_ok = os.path.exists(cover_path) and os.path.getsize(cover_path) > 0
+        if not reel_ok or not cover_ok:
             try:
-                req = urllib.request.Request(raw_img, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
-                with urllib.request.urlopen(req, timeout=20) as resp:
-                    cover = Image.open(io.BytesIO(resp.read())).convert("RGB")
-                pool_imgs = [cover]
-                banner_url = (m.get("bannerImage") or "").strip()
-                if banner_url:
+                pool_imgs = []
+                for curl in candidate_urls:
                     try:
-                        breq = urllib.request.Request(banner_url, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
-                        with urllib.request.urlopen(breq, timeout=15) as bresp:
-                            pool_imgs.append(Image.open(io.BytesIO(bresp.read())).convert("RGB"))
+                        req = urllib.request.Request(curl, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
+                        with urllib.request.urlopen(req, timeout=20) as resp:
+                            pool_imgs.append(Image.open(io.BytesIO(resp.read())).convert("RGB"))
                     except Exception:
                         pass
-                build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="ANIME")
-                build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="ANIME")
-                extra_crop_paths = generate_multicrop_cards(
-                    pool_imgs,
-                    REELS_DIR,
-                    prefix=f"tmp_jp_{m['id']}",
-                    media_label="ANIME",
-                    target_count=5,
-                )
-                create_reel_video(
-                    tmp_s1,
-                    tmp_s2,
-                    reel_path,
-                    title=title,
-                    genres=genres,
-                    score=score,
-                    synopsis=short_desc,
-                    media_label="ANIME",
-                    history=history,
-                    is_movie=(m.get("format") == "MOVIE"),
-                    release_date=format_movie_release_date(m) if (m.get("format") == "MOVIE") else "",
-                    is_upcoming=is_upcoming_movie(m) if (m.get("format") == "MOVIE") else False,
-                    days_since_release=compute_days_since_release(m) if (m.get("format") == "MOVIE") else None,
-                    extra_slides=extra_crop_paths,
-                )
-                reel_ok = True
+                if not pool_imgs:
+                    raise RuntimeError("No official artwork candidates could be downloaded")
+                cover = select_best_cover_image(pool_imgs, prefer_portrait=True) or pool_imgs[0]
+                build_fullbleed_cover(cover, cover_path)
+                cover_ok = os.path.exists(cover_path) and os.path.getsize(cover_path) > 0
+                if not reel_ok:
+                    build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="ANIME")
+                    build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="ANIME")
+                    extra_crop_paths = generate_multicrop_cards(
+                        pool_imgs,
+                        REELS_DIR,
+                        prefix=f"tmp_jp_{m['id']}",
+                        media_label="ANIME",
+                        target_count=5,
+                    )
+                    create_reel_video(
+                        tmp_s1,
+                        tmp_s2,
+                        reel_path,
+                        title=title,
+                        genres=genres,
+                        score=score,
+                        synopsis=short_desc,
+                        media_label="ANIME",
+                        history=history,
+                        is_movie=(m.get("format") == "MOVIE"),
+                        release_date=format_movie_release_date(m) if (m.get("format") == "MOVIE") else "",
+                        is_upcoming=is_upcoming_movie(m) if (m.get("format") == "MOVIE") else False,
+                        days_since_release=compute_days_since_release(m) if (m.get("format") == "MOVIE") else None,
+                        extra_slides=extra_crop_paths,
+                        cover_frame_path=cover_path if cover_ok else None,
+                    )
+                    reel_ok = True
             except Exception as err:
                 print(f"[JP-Shorts] Reel generation error for {title}: {err}")
             finally:
@@ -1907,6 +2059,8 @@ def prepare_daily_jp_anime_shorts(history):
         if not reel_ok:
             continue
         keep_paths.add(os.path.abspath(reel_path))
+        if cover_ok:
+            keep_covers.add(os.path.abspath(cover_path))
         history[str(m["id"])] = today_ist
         is_movie = m.get("format") == "MOVIE"
         today_list.append({
@@ -1927,6 +2081,8 @@ def prepare_daily_jp_anime_shorts(history):
             "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts" if is_movie else "#anime #manga #komavelt #shorts",
             "reel_file": reel_path,
             "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}",
+            "cover_file": cover_path if cover_ok else "",
+            "cover_url": f"{RAW_BASE}{REELS_DIR}/{cover_filename}" if cover_ok else "",
             "telegram": False,
             "instagram": False,
             "instagram_id": "",
@@ -1938,6 +2094,12 @@ def prepare_daily_jp_anime_shorts(history):
         if os.path.abspath(old_path) not in keep_paths:
             try:
                 os.remove(old_path)
+            except OSError:
+                pass
+    for old_cov in glob.glob(os.path.join(REELS_DIR, "jp_anime_*_cover.jpg")):
+        if os.path.abspath(old_cov) not in keep_covers:
+            try:
+                os.remove(old_cov)
             except OSError:
                 pass
 

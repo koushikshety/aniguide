@@ -206,6 +206,123 @@ class TestAniguideRegressionAll(unittest.TestCase):
                 m_yt.assert_not_called()
                 m_ig.assert_called_once()
 
+    def test_cover_selector_fullbleed_queued_records_and_failopen_upload(self) -> None:
+        """Cover selector, 1080x1920 full-bleed cover, queued cover_file/cover_url, and fail-open YT/IG cover upload."""
+        from PIL import ImageDraw
+
+        def _textured_img(w: int, h: int, color_a: tuple[int, int, int], color_b: tuple[int, int, int]) -> Image.Image:
+            im = Image.new("RGB", (w, h), color_a)
+            dr = ImageDraw.Draw(im)
+            for step in range(0, max(w, h), 24):
+                dr.line([(0, step), (w, step // 2)], fill=color_b, width=6)
+                dr.rectangle([step % w, (step * 2) % h, (step % w) + 18, ((step * 2) % h) + 18], fill=color_b)
+            return im
+
+        low_res = _textured_img(200, 280, (40, 60, 120), (220, 200, 180))
+        wide_banner = _textured_img(1920, 600, (80, 40, 100), (240, 190, 90))
+        portrait_hi = _textured_img(1000, 1420, (25, 35, 70), (245, 220, 130))
+
+        best = generate_rss.select_best_cover_image([low_res, wide_banner, portrait_hi], prefer_portrait=True)
+        self.assertIs(best, portrait_hi)
+
+        with tempfile.TemporaryDirectory() as td:
+            cover_out = Path(td) / "test_cover.jpg"
+            generate_rss.build_fullbleed_cover(portrait_hi, str(cover_out))
+            self.assertTrue(cover_out.exists())
+            with Image.open(cover_out) as cov:
+                self.assertEqual(cov.mode, "RGB")
+                self.assertEqual(cov.size, (1080, 1920))
+            self.assertEqual(
+                quality_gate.validate_card_assets([str(cover_out)], expected_ratio=9.0 / 16.0),
+                [],
+            )
+
+            # Verify queued Short records include cover_file and cover_url
+            fake_media = {
+                "id": 999001,
+                "format": "TV",
+                "countryOfOrigin": "JP",
+                "title": {"english": "Cover Test Anime", "romaji": "Cover Test"},
+                "synonyms": [],
+                "genres": ["Action"],
+                "averageScore": 88,
+                "description": "A hero tests full-bleed cover generation.",
+                "coverImage": {"extraLarge": "https://example.com/poster.jpg", "large": "https://example.com/large.jpg"},
+                "bannerImage": "https://example.com/banner.jpg",
+            }
+            buf = __import__("io").BytesIO()
+            portrait_hi.save(buf, format="JPEG")
+            fake_jpg_bytes = buf.getvalue()
+
+            class _FakeResp:
+                def __init__(self, data: bytes) -> None:
+                    self._data = data
+
+                def read(self) -> bytes:
+                    return self._data
+
+                def __enter__(self) -> "_FakeResp":
+                    return self
+
+                def __exit__(self, *args: object) -> None:
+                    return None
+
+            def _fake_create_reel(s1, s2, mp4_path, **kwargs):
+                Path(mp4_path).parent.mkdir(parents=True, exist_ok=True)
+                Path(mp4_path).write_bytes(b"0" * (600 * 1024))
+                self.assertTrue(kwargs.get("cover_frame_path"))
+                self.assertTrue(Path(kwargs["cover_frame_path"]).exists())
+
+            hist: dict = {}
+            with (
+                mock.patch.object(generate_rss, "REELS_DIR", td),
+                mock.patch.object(generate_rss, "build_blocked_lock", return_value={"ids": set(), "titles": set(), "yt_titles": set()}),
+                mock.patch.object(generate_rss, "fetch_jp_anime_for_shorts", return_value=[fake_media]),
+                mock.patch.object(generate_rss, "save_history"),
+                mock.patch.object(generate_rss.urllib.request, "urlopen", side_effect=lambda *a, **kw: _FakeResp(fake_jpg_bytes)),
+                mock.patch.object(generate_rss, "create_reel_video", side_effect=_fake_create_reel),
+            ):
+                queued = generate_rss.prepare_daily_jp_anime_shorts(hist)
+            self.assertEqual(len(queued), 1)
+            self.assertTrue(queued[0]["cover_file"].endswith("_cover.jpg"))
+            self.assertTrue(queued[0]["cover_url"].startswith(generate_rss.RAW_BASE))
+            self.assertTrue(queued[0]["cover_url"].endswith("_cover.jpg"))
+
+            # Verify fail-open YouTube thumbnails.set failure does not break publish status
+            fake_mp4 = Path(td) / "short.mp4"
+            fake_mp4.write_bytes(b"0" * 1024)
+            fake_yt = mock.MagicMock()
+            fake_insert_req = mock.MagicMock()
+            fake_insert_req.next_chunk.return_value = (None, {"id": "yt_cov_123"})
+            fake_yt.videos.return_value.insert.return_value = fake_insert_req
+            fake_yt.thumbnails.return_value.set.return_value.execute.side_effect = RuntimeError("403 forbidden")
+
+            fake_google_creds = mock.MagicMock()
+            fake_discovery = mock.MagicMock()
+            fake_discovery.build.return_value = fake_yt
+            fake_http = mock.MagicMock()
+            fake_modules = {
+                "google.oauth2.credentials": fake_google_creds,
+                "googleapiclient": mock.MagicMock(),
+                "googleapiclient.discovery": fake_discovery,
+                "googleapiclient.http": fake_http,
+            }
+
+            with (
+                mock.patch.dict(
+                    "os.environ",
+                    {"YT_CLIENT_ID": "cid", "YT_CLIENT_SECRET": "csec", "YT_REFRESH_TOKEN": "rtok"},
+                    clear=False,
+                ),
+                mock.patch.dict(sys.modules, fake_modules),
+            ):
+                vid = social_publisher.upload_to_youtube(
+                    str(fake_mp4),
+                    {"title": "Cover Test Anime", "category": "jp_anime", "cover_file": str(cover_out)},
+                )
+            self.assertEqual(vid, "yt_cov_123")
+            fake_yt.thumbnails.return_value.set.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

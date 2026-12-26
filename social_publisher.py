@@ -247,6 +247,16 @@ def upload_to_youtube(video_path, item):
         _, resp = req.next_chunk()
     vid = resp["id"]
     print(f"[YouTube] Uploaded public Short ({YOUTUBE_HANDLE}): https://youtu.be/{vid} | Title: {yt_title}")
+    cover_file = (item.get("cover_file") or "").strip()
+    if cover_file and os.path.exists(cover_file):
+        try:
+            yt.thumbnails().set(
+                videoId=vid,
+                media_body=MediaFileUpload(cover_file, mimetype="image/jpeg"),
+            ).execute()
+            print(f"[YouTube] Custom thumbnail set for {vid}: {cover_file}")
+        except Exception as thumb_err:
+            print(f"[YouTube] Warning: custom thumbnail rejected/failed for {vid} (fail-open): {thumb_err}")
     return vid
 
 
@@ -324,19 +334,26 @@ def upload_to_instagram(video_url, item):
     wait_for_public_video(video_url, max_wait_sec=90, interval_sec=5)
 
     caption = build_instagram_caption(item)
+    container_payload = {
+        "media_type": "REELS",
+        "video_url": video_url,
+        "caption": caption,
+        "share_to_feed": "true",
+        "access_token": token,
+    }
+    cover_url = (item.get("cover_url") or "").strip()
+    if cover_url.startswith("https://"):
+        container_payload["cover_url"] = cover_url
+    else:
+        container_payload["thumb_offset"] = "0"
+
     container_resp = None
     last_err = ""
     for attempt in range(1, 4):
         r = requests.post(
             f"https://graph.facebook.com/{GRAPH_API_VERSION}/{uid}/media",
             timeout=60,
-            data={
-                "media_type": "REELS",
-                "video_url": video_url,
-                "caption": caption,
-                "share_to_feed": "true",
-                "access_token": token,
-            },
+            data=container_payload,
         )
         if r.ok:
             container_resp = r.json()
