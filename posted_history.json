@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-26T09:01:42.221220+05:30"
+        "sent_at_ist": "2026-12-26T13:06:11.479935+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-26T09:01:42.221593+05:30"
+        "sent_at_ist": "2026-12-26T13:06:11.480362+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,39 +23,39 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-26T09:01:42.221957+05:30"
+        "sent_at_ist": "2026-12-26T13:06:11.484550+05:30"
       }
     ],
     "2026-12-26": [
       {
         "date_ist": "2026-12-26",
+        "anilist_id": 30013,
+        "category": "jp_anime",
+        "message_id": 248,
+        "title": "One Piece",
+        "sent_at_ist": "2026-12-26T13:06:18.602041+05:30"
+      },
+      {
+        "date_ist": "2026-12-26",
         "anilist_id": 101517,
         "category": "jp_anime",
-        "message_id": 244,
+        "message_id": 249,
         "title": "Jujutsu Kaisen",
-        "sent_at_ist": "2026-12-26T09:01:49.623555+05:30"
+        "sent_at_ist": "2026-12-26T13:06:19.918333+05:30"
       },
       {
         "date_ist": "2026-12-26",
-        "anilist_id": 105778,
-        "category": "jp_anime",
-        "message_id": 245,
-        "title": "Chainsaw Man",
-        "sent_at_ist": "2026-12-26T09:01:52.218846+05:30"
-      },
-      {
-        "date_ist": "2026-12-26",
-        "anilist_id": 141899,
+        "anilist_id": 155244,
         "category": "cn_donghua",
         "message_id": null,
-        "title": "Busted! Darklord (Donghua)",
-        "sent_at_ist": "2026-12-26T09:08:26.519237+05:30"
+        "title": "Azure Legacy (Donghua)",
+        "sent_at_ist": "2026-12-26T13:11:08.109266+05:30"
       }
     ]
   },
+  "30013": "2026-12-26",
   "101517": "2026-12-26",
-  "105778": "2026-12-26",
-  "87216": "2026-12-26",
+  "53390": "2026-12-26",
   "_shorts_posts": {
     "2026-12-26": [
       {
@@ -88,28 +88,27 @@
         "youtube_id": ""
       },
       {
-        "id": 221606,
-        "anilist_id": 221606,
-        "format": "TV",
+        "id": 212888,
+        "anilist_id": 212888,
+        "format": "ONA",
         "canonical_titles": [
-          "hotaru no yomeiri",
-          "firefly wedding",
-          "2",
-          "hotayome 2"
+          "overgeared",
+          "tempal item no chikara",
+          "temppal"
         ],
         "date": "2026-12-26",
         "date_ist": "2026-12-26",
         "category": "jp_anime",
         "countryOfOrigin": "JP",
-        "title": "Firefly Wedding Season 2",
-        "genres": "Drama, Romance",
+        "title": "Overgeared",
+        "genres": "Action, Adventure, Comedy",
         "score": 80,
-        "synopsis": "The second season of Hotaru no Yomeiri .",
+        "synopsis": "Sin Yeong-U (a.k.a. Grid), an unlucky man in life and a low-level player in the popular VR game “Satisfy,” finds a powerful item that earns him a rare...",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=221606&utm_source=social&utm_medium=daily_jp_anime",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=212888&utm_source=social&utm_medium=daily_jp_anime",
         "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_221606_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_221606_20261226.mp4",
+        "reel_file": "reels/jp_anime_212888_20261226.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_212888_20261226.mp4",
         "telegram": false,
         "instagram": false,
         "instagram_id": "",
@@ -117,64 +116,27 @@
         "youtube_id": ""
       },
       {
-        "id": 141899,
-        "anilist_id": 141899,
+        "id": 155244,
+        "anilist_id": 155244,
         "format": "ONA",
         "canonical_titles": [
-          "busted darklord",
-          "xiao motou baolu la"
+          "cang yuan tu",
+          "azure legacy",
+          "the demon hunter"
         ],
         "date": "2026-12-26",
         "date_ist": "2026-12-26",
         "category": "cn_donghua",
         "countryOfOrigin": "CN",
-        "title": "Busted! Darklord",
-        "genres": "Comedy, Fantasy",
-        "score": 62,
-        "synopsis": "In an attempt for survival, Yu Renjie, the son of the demon lord, was ordered to enter Hero's Academy which only recruits distinguished and upright...",
+        "title": "Azure Legacy",
+        "genres": "Action, Fantasy",
+        "score": 77,
+        "synopsis": "Meng Chuan witnessed his mother killed before his eyes, so he trained very hard hoping to one day avenge her death.",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
         "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
         "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_141899_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141899_20261226.mp4",
-        "telegram": true,
-        "instagram": true,
-        "instagram_id": "18214476445370873",
-        "youtube": true,
-        "youtube_id": "ZWqa5MVT1OU"
-      }
-    ]
-  },
-  "_recent_bgm": [
-    "bgm23.mp3",
-    "bgm2.mp3",
-    "bgm17.mp3"
-  ],
-  "178083": "2026-12-26",
-  "221606": "2026-12-26",
-  "_donghua_posts": {
-    "2026-12-26": [
-      {
-        "id": 141899,
-        "anilist_id": 141899,
-        "format": "ONA",
-        "canonical_titles": [
-          "busted darklord",
-          "xiao motou baolu la"
-        ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
-        "category": "cn_donghua",
-        "countryOfOrigin": "CN",
-        "title": "Busted! Darklord",
-        "genres": "Comedy, Fantasy",
-        "score": 62,
-        "synopsis": "In an attempt for survival, Yu Renjie, the son of the demon lord, was ordered to enter Hero's Academy which only recruits distinguished and upright...",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
-        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_141899_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_141899_20261226.mp4",
+        "reel_file": "reels/donghua_155244_20261226.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_155244_20261226.mp4",
         "telegram": true,
         "instagram": false,
         "instagram_id": "",
@@ -183,5 +145,43 @@
       }
     ]
   },
-  "141899": "2026-12-26"
+  "178083": "2026-12-26",
+  "_recent_bgm": [
+    "bgm18.mp3",
+    "bgm23.mp3"
+  ],
+  "212888": "2026-12-26",
+  "_donghua_posts": {
+    "2026-12-26": [
+      {
+        "id": 155244,
+        "anilist_id": 155244,
+        "format": "ONA",
+        "canonical_titles": [
+          "cang yuan tu",
+          "azure legacy",
+          "the demon hunter"
+        ],
+        "date": "2026-12-26",
+        "date_ist": "2026-12-26",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Azure Legacy",
+        "genres": "Action, Fantasy",
+        "score": 77,
+        "synopsis": "Meng Chuan witnessed his mother killed before his eyes, so he trained very hard hoping to one day avenge her death.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_155244_20261226.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_155244_20261226.mp4",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "155244": "2026-12-26"
 }
