@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-27T06:47:39.549574+05:30"
+        "sent_at_ist": "2026-12-27T09:01:47.735692+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-27T06:47:39.549942+05:30"
+        "sent_at_ist": "2026-12-27T09:01:47.735947+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,7 +23,7 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-27T06:47:39.550359+05:30"
+        "sent_at_ist": "2026-12-27T09:01:47.736144+05:30"
       }
     ],
     "2026-12-27": [
@@ -31,17 +31,17 @@
         "date_ist": "2026-12-27",
         "anilist_id": 85486,
         "category": "jp_anime",
-        "message_id": 252,
+        "message_id": 255,
         "title": "My Hero Academia",
-        "sent_at_ist": "2026-12-27T06:47:46.916386+05:30"
+        "sent_at_ist": "2026-12-27T09:01:53.736229+05:30"
       },
       {
         "date_ist": "2026-12-27",
-        "anilist_id": 34632,
+        "anilist_id": 63327,
         "category": "jp_anime",
-        "message_id": 253,
-        "title": "Goodnight Punpun",
-        "sent_at_ist": "2026-12-27T06:47:48.568196+05:30"
+        "message_id": 256,
+        "title": "Tokyo Ghoul",
+        "sent_at_ist": "2026-12-27T09:01:56.077265+05:30"
       },
       {
         "date_ist": "2026-12-27",
@@ -49,71 +49,75 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "Douluo Dalu Part 9 (Donghua)",
-        "sent_at_ist": "2026-12-27T06:54:58.486813+05:30"
+        "sent_at_ist": "2026-12-27T09:06:51.586555+05:30"
       }
     ]
   },
   "85486": "2026-12-27",
-  "34632": "2026-12-27",
-  "30656": "2026-12-27",
+  "63327": "2026-12-27",
+  "74347": "2026-12-27",
   "_shorts_posts": {
     "2026-12-27": [
       {
-        "id": 217427,
-        "anilist_id": 217427,
+        "id": 216167,
+        "anilist_id": 216167,
         "format": "MOVIE",
         "canonical_titles": [
-          "mairimashita iruma kun movie",
-          "welcome to demon school iruma kun movie"
+          "pok mon wild card",
+          "pok ca eiga"
         ],
         "date": "2026-12-27",
         "date_ist": "2026-12-27",
         "category": "jp_anime",
         "countryOfOrigin": "JP",
-        "title": "Welcome to Demon School! Iruma-kun Movie",
-        "genres": "Comedy, Fantasy, Supernatural",
+        "title": "Pokémon: Wild Card",
+        "genres": "Action, Adventure",
         "score": 80,
-        "synopsis": "A theatrical anime for Mairimashita! Iruma-kun . Note: Title and relations are provisional and subject to change.",
+        "synopsis": "Pokémon: Wild Card tells the exciting story of a Pokémon TCG player and his partner Mimikyu.",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=217427&utm_source=social&utm_medium=daily_jp_anime",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=216167&utm_source=social&utm_medium=daily_jp_anime",
         "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_217427_20261227.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_217427_20261227.mp4",
-        "cover_file": "reels/jp_anime_217427_20261227_cover.jpg",
-        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_217427_20261227_cover.jpg",
+        "reel_file": "reels/jp_anime_216167_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_216167_20261227.mp4",
+        "cover_file": "reels/jp_anime_216167_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_216167_20261227_cover.jpg",
         "telegram": false,
         "instagram": false,
         "instagram_id": "",
-        "youtube": true,
-        "youtube_id": "V_a1uGfSiXA"
+        "youtube": false,
+        "youtube_id": ""
       },
       {
-        "id": 213457,
-        "anilist_id": 213457,
-        "format": "ONA",
+        "id": 172192,
+        "anilist_id": 172192,
+        "format": "TV",
         "canonical_titles": [
-          "fool night"
+          "a returner s magic should be special",
+          "kikansha no mahou wa tokubetsu desu",
+          "gwihwanjaui mabeobeun",
+          "teukbyeolhaeya hamnida",
+          "2"
         ],
         "date": "2026-12-27",
         "date_ist": "2026-12-27",
         "category": "jp_anime",
         "countryOfOrigin": "JP",
-        "title": "Fool Night",
-        "genres": "Drama, Psychological, Sci-Fi",
-        "score": 82,
-        "synopsis": "The earth of the distant future is covered in thick clouds, and the sun no longer shines. Plants wither, and oxygen is thin.",
+        "title": "A Returner's Magic Should Be Special Season 2",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 70,
+        "synopsis": "In a land dominated by the formidable Shadow Worlds, most of humanity has been destroyed.",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=213457&utm_source=social&utm_medium=daily_jp_anime",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=172192&utm_source=social&utm_medium=daily_jp_anime",
         "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_213457_20261227.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_213457_20261227.mp4",
-        "cover_file": "reels/jp_anime_213457_20261227_cover.jpg",
-        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_213457_20261227_cover.jpg",
+        "reel_file": "reels/jp_anime_172192_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_172192_20261227.mp4",
+        "cover_file": "reels/jp_anime_172192_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_172192_20261227_cover.jpg",
         "telegram": false,
         "instagram": false,
         "instagram_id": "",
-        "youtube": true,
-        "youtube_id": "ApCLNqd0dCM"
+        "youtube": false,
+        "youtube_id": ""
       },
       {
         "id": 134168,
@@ -142,18 +146,17 @@
         "telegram": true,
         "instagram": false,
         "instagram_id": "",
-        "youtube": true,
-        "youtube_id": "B0-J4CQrAOQ"
+        "youtube": false,
+        "youtube_id": ""
       }
     ]
   },
   "_recent_bgm": [
-    "bgm15.mp3",
-    "bgm19.mp3",
-    "bgm14.mp3"
+    "bgm18.mp3",
+    "bgm17.mp3"
   ],
-  "217427": "2026-12-27",
-  "213457": "2026-12-27",
+  "216167": "2026-12-27",
+  "172192": "2026-12-27",
   "_donghua_posts": {
     "2026-12-27": [
       {
