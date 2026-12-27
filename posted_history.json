@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-26T13:06:11.479935+05:30"
+        "sent_at_ist": "2026-12-27T06:43:11.481366+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-26T13:06:11.480362+05:30"
+        "sent_at_ist": "2026-12-27T06:43:11.482249+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,165 +23,8 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-26T13:06:11.484550+05:30"
-      }
-    ],
-    "2026-12-26": [
-      {
-        "date_ist": "2026-12-26",
-        "anilist_id": 30013,
-        "category": "jp_anime",
-        "message_id": 248,
-        "title": "One Piece",
-        "sent_at_ist": "2026-12-26T13:06:18.602041+05:30"
-      },
-      {
-        "date_ist": "2026-12-26",
-        "anilist_id": 101517,
-        "category": "jp_anime",
-        "message_id": 249,
-        "title": "Jujutsu Kaisen",
-        "sent_at_ist": "2026-12-26T13:06:19.918333+05:30"
-      },
-      {
-        "date_ist": "2026-12-26",
-        "anilist_id": 155244,
-        "category": "cn_donghua",
-        "message_id": null,
-        "title": "Azure Legacy (Donghua)",
-        "sent_at_ist": "2026-12-26T13:11:08.109266+05:30"
+        "sent_at_ist": "2026-12-27T06:43:11.522273+05:30"
       }
     ]
-  },
-  "30013": "2026-12-26",
-  "101517": "2026-12-26",
-  "53390": "2026-12-26",
-  "_shorts_posts": {
-    "2026-12-26": [
-      {
-        "id": 178083,
-        "anilist_id": 178083,
-        "format": "TV",
-        "canonical_titles": [
-          "tokyo revengers war of the three titans arc",
-          "tokyo revengers santen sensou hen",
-          "tokyo revengers sequel",
-          "tokyo revengers wojna trzech tytan w"
-        ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
-        "category": "jp_anime",
-        "countryOfOrigin": "JP",
-        "title": "Tokyo Revengers: War of the Three Titans Arc",
-        "genres": "Action, Drama, Romance",
-        "score": 78,
-        "synopsis": "Sequel to Tokyo Revengers: Tenjiku-hen .",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=178083&utm_source=social&utm_medium=daily_jp_anime",
-        "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_178083_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_178083_20261226.mp4",
-        "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
-      },
-      {
-        "id": 212888,
-        "anilist_id": 212888,
-        "format": "ONA",
-        "canonical_titles": [
-          "overgeared",
-          "tempal item no chikara",
-          "temppal"
-        ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
-        "category": "jp_anime",
-        "countryOfOrigin": "JP",
-        "title": "Overgeared",
-        "genres": "Action, Adventure, Comedy",
-        "score": 80,
-        "synopsis": "Sin Yeong-U (a.k.a. Grid), an unlucky man in life and a low-level player in the popular VR game “Satisfy,” finds a powerful item that earns him a rare...",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=212888&utm_source=social&utm_medium=daily_jp_anime",
-        "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_212888_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_212888_20261226.mp4",
-        "telegram": false,
-        "instagram": true,
-        "instagram_id": "18130019302721326",
-        "youtube": true,
-        "youtube_id": "0FzokpQw15c"
-      },
-      {
-        "id": 155244,
-        "anilist_id": 155244,
-        "format": "ONA",
-        "canonical_titles": [
-          "cang yuan tu",
-          "azure legacy",
-          "the demon hunter"
-        ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
-        "category": "cn_donghua",
-        "countryOfOrigin": "CN",
-        "title": "Azure Legacy",
-        "genres": "Action, Fantasy",
-        "score": 77,
-        "synopsis": "Meng Chuan witnessed his mother killed before his eyes, so he trained very hard hoping to one day avenge her death.",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
-        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_155244_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_155244_20261226.mp4",
-        "telegram": true,
-        "instagram": true,
-        "instagram_id": "18112736651339605",
-        "youtube": true,
-        "youtube_id": "jcq2uWrM8F4"
-      }
-    ]
-  },
-  "178083": "2026-12-26",
-  "_recent_bgm": [
-    "bgm18.mp3",
-    "bgm23.mp3"
-  ],
-  "212888": "2026-12-26",
-  "_donghua_posts": {
-    "2026-12-26": [
-      {
-        "id": 155244,
-        "anilist_id": 155244,
-        "format": "ONA",
-        "canonical_titles": [
-          "cang yuan tu",
-          "azure legacy",
-          "the demon hunter"
-        ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
-        "category": "cn_donghua",
-        "countryOfOrigin": "CN",
-        "title": "Azure Legacy",
-        "genres": "Action, Fantasy",
-        "score": 77,
-        "synopsis": "Meng Chuan witnessed his mother killed before his eyes, so he trained very hard hoping to one day avenge her death.",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
-        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_155244_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_155244_20261226.mp4",
-        "telegram": true,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
-      }
-    ]
-  },
-  "155244": "2026-12-26"
+  }
 }
