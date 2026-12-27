@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-27T06:43:11.481366+05:30"
+        "sent_at_ist": "2026-12-27T06:47:39.549574+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-27T06:43:11.482249+05:30"
+        "sent_at_ist": "2026-12-27T06:47:39.549942+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,8 +23,170 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-27T06:43:11.522273+05:30"
+        "sent_at_ist": "2026-12-27T06:47:39.550359+05:30"
+      }
+    ],
+    "2026-12-27": [
+      {
+        "date_ist": "2026-12-27",
+        "anilist_id": 85486,
+        "category": "jp_anime",
+        "message_id": 252,
+        "title": "My Hero Academia",
+        "sent_at_ist": "2026-12-27T06:47:46.916386+05:30"
+      },
+      {
+        "date_ist": "2026-12-27",
+        "anilist_id": 34632,
+        "category": "jp_anime",
+        "message_id": 253,
+        "title": "Goodnight Punpun",
+        "sent_at_ist": "2026-12-27T06:47:48.568196+05:30"
+      },
+      {
+        "date_ist": "2026-12-27",
+        "anilist_id": 134168,
+        "category": "cn_donghua",
+        "message_id": null,
+        "title": "Douluo Dalu Part 9 (Donghua)",
+        "sent_at_ist": "2026-12-27T06:54:58.486813+05:30"
       }
     ]
-  }
+  },
+  "85486": "2026-12-27",
+  "34632": "2026-12-27",
+  "30656": "2026-12-27",
+  "_shorts_posts": {
+    "2026-12-27": [
+      {
+        "id": 217427,
+        "anilist_id": 217427,
+        "format": "MOVIE",
+        "canonical_titles": [
+          "mairimashita iruma kun movie",
+          "welcome to demon school iruma kun movie"
+        ],
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Welcome to Demon School! Iruma-kun Movie",
+        "genres": "Comedy, Fantasy, Supernatural",
+        "score": 80,
+        "synopsis": "A theatrical anime for Mairimashita! Iruma-kun . Note: Title and relations are provisional and subject to change.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=217427&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_217427_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_217427_20261227.mp4",
+        "cover_file": "reels/jp_anime_217427_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_217427_20261227_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 213457,
+        "anilist_id": 213457,
+        "format": "ONA",
+        "canonical_titles": [
+          "fool night"
+        ],
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Fool Night",
+        "genres": "Drama, Psychological, Sci-Fi",
+        "score": 82,
+        "synopsis": "The earth of the distant future is covered in thick clouds, and the sun no longer shines. Plants wither, and oxygen is thin.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=213457&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_213457_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_213457_20261227.mp4",
+        "cover_file": "reels/jp_anime_213457_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_213457_20261227_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      },
+      {
+        "id": 134168,
+        "anilist_id": 134168,
+        "format": "ONA",
+        "canonical_titles": [
+          "douluo dalu shan yu yu lai",
+          "douluo dalu",
+          "soul land"
+        ],
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Douluo Dalu Part 9",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 79,
+        "synopsis": "The ninth part of Douluo Dalu. Note: Episodes 157 to 169.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_134168_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227.mp4",
+        "cover_file": "reels/donghua_134168_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227_cover.jpg",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "_recent_bgm": [
+    "bgm15.mp3",
+    "bgm19.mp3",
+    "bgm14.mp3"
+  ],
+  "217427": "2026-12-27",
+  "213457": "2026-12-27",
+  "_donghua_posts": {
+    "2026-12-27": [
+      {
+        "id": 134168,
+        "anilist_id": 134168,
+        "format": "ONA",
+        "canonical_titles": [
+          "douluo dalu shan yu yu lai",
+          "douluo dalu",
+          "soul land"
+        ],
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Douluo Dalu Part 9",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 79,
+        "synopsis": "The ninth part of Douluo Dalu. Note: Episodes 157 to 169.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#donghua #manhua #anime #komavelt #shorts",
+        "reel_file": "reels/donghua_134168_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227.mp4",
+        "cover_file": "reels/donghua_134168_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227_cover.jpg",
+        "telegram": true,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
+  },
+  "134168": "2026-12-27"
 }
