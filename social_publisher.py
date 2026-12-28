@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+from content_filter import check_media_allowed
+
 IST = ZoneInfo("Asia/Kolkata")
 SHORTS_HISTORY_KEY = "_shorts_posts"
 SHORTS_DAILY_QUOTA = {"jp_anime": 1, "cn_donghua": 1}
@@ -885,6 +887,14 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         already_started = bool(yt_done or ig_done or tg_done)
         if entry.get("blocked_duplicate"):
             print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: already marked blocked_duplicate.")
+            continue
+        allowed, safety_reason = check_media_allowed(entry)
+        if not allowed:
+            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: {safety_reason}.")
+            entry["blocked_duplicate"] = True
+            entry["blocked_reason"] = safety_reason
+            save_posted_history(history, history_file)
+            write_daily_status_log(today_ist, title, entry.get("id"), cat, "blocked", "content_filter", safety_reason)
             continue
         if not already_started and published_counts[cat] >= SHORTS_DAILY_QUOTA[cat]:
             print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: {today_ist} IST quota ({SHORTS_DAILY_QUOTA[cat]}) reached.")

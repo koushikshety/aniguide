@@ -1553,6 +1553,133 @@ class TestAniguideRegressionAll(unittest.TestCase):
         self.assertEqual(judged["thumbnail_hook"], "OMNIPOTENT WIZARD HIDDEN")
         self.assertEqual(judged["hook_banner"], "OMNIPOTENT WIZARD HIDDEN")
 
+    def test_blocklist_and_minor_safety_filter(self) -> None:
+        """Verify blocklist.json (100557) and minor abduction/abuse/romance detection across pipeline & web."""
+        import json
+        import content_filter
+
+        bl = content_filter.load_blocklist()
+        self.assertIn(100557, bl["ids"])
+        self.assertIn("one room of happiness", bl["titles"])
+        self.assertIn("sachi iro no one room", bl["titles"])
+
+        # 1. Blocklist ID & title checks across content_filter and generate_rss
+        ok_id, reason_id = content_filter.check_media_allowed({"id": 100557, "title": {"english": "Something Else"}})
+        self.assertFalse(ok_id)
+        self.assertEqual(reason_id, "blocklist:id=100557")
+
+        ok_title, reason_title = content_filter.check_media_allowed({"id": 999999, "title": {"romaji": "Sachi-iro no One Room"}})
+        self.assertFalse(ok_title)
+        self.assertIn("blocklist:title=", reason_title)
+
+        with mock.patch.object(generate_rss, "fetch_youtube_recent_uploads", return_value=[]):
+            lock = generate_rss.build_blocked_lock({})
+        self.assertIn(100557, lock["ids"])
+        self.assertIn("one room of happiness", lock["titles"])
+        self.assertTrue(generate_rss.is_recently_posted(100557, {}, lock=None))
+        self.assertTrue(generate_rss.is_queued_entry_blocked({"id": 100557, "title": "One Room of Happiness"}, {}, "2026-12-29"))
+
+        # 2. Minor abduction, abuse, and romance detection
+        abduct_media = {
+            "id": 200001,
+            "title": {"english": "Dark Captive"},
+            "description": "A 14-year-old girl is kidnapped by a stranger and held captive in his apartment.",
+            "genres": ["Drama", "Psychological"],
+        }
+        ok_abd, r_abd = content_filter.check_media_allowed(abduct_media)
+        self.assertFalse(ok_abd)
+        self.assertEqual(r_abd, "safety:minor_abduction")
+
+        abuse_media = {
+            "id": 200002,
+            "title": {"english": "Broken Home"},
+            "description": "A young boy suffers severe physical abuse from his guardians every night.",
+            "genres": ["Drama"],
+        }
+        ok_abu, r_abu = content_filter.check_media_allowed(abuse_media)
+        self.assertFalse(ok_abu)
+        self.assertEqual(r_abu, "safety:minor_abuse")
+
+        romance_media = {
+            "id": 200003,
+            "title": {"english": "Forbidden Promise"},
+            "description": "A 32-year-old teacher falls in love with his middle-schooler student and promises to marry her.",
+            "genres": ["Romance", "Drama"],
+        }
+        ok_rom, r_rom = content_filter.check_media_allowed(romance_media)
+        self.assertFalse(ok_rom)
+        self.assertEqual(r_rom, "safety:minor_adult_romance")
+
+        tag_media = {
+            "id": 200004,
+            "title": {"english": "Tagged Unsafe"},
+            "description": "Slice of life story.",
+            "tags": [{"name": "Age Gap"}, {"name": "Stockholm Syndrome"}],
+        }
+        ok_tag, r_tag = content_filter.check_media_allowed(tag_media)
+        self.assertFalse(ok_tag)
+        self.assertEqual(r_tag, "safety:tag_age_gap_minor_risk")
+
+        # 3. Normal popular anime must NOT be false-positived (even with "abuse of power")
+        safe_samples = [
+            {
+                "id": 101922,
+                "title": {"english": "Demon Slayer: Kimetsu no Yaiba"},
+                "description": "Tanjiro Kamado joins the Demon Slayer Corps to avenge his family and cure his sister Nezuko.",
+                "genres": ["Action", "Adventure", "Fantasy"],
+            },
+            {
+                "id": 101921,
+                "title": {"english": "Kaguya-sama: Love Is War"},
+                "description": "Two high school geniuses try to make the other confess their love first in a battle of wits.",
+                "genres": ["Comedy", "Romance"],
+            },
+            {
+                "id": 140960,
+                "title": {"english": "SPY x FAMILY"},
+                "description": "A spy builds a fake family with an assassin and a telepathic child to stop an abuse of power.",
+                "genres": ["Action", "Comedy"],
+            },
+        ]
+        for safe_item in safe_samples:
+            ok_safe, r_safe = content_filter.check_media_allowed(safe_item)
+            self.assertTrue(ok_safe, f"False positive on {safe_item['title']}: {r_safe}")
+
+        # 4. End-to-end social_publisher guard blocks queued 100557 before any upload
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hist_path = Path(tmpdir) / "posted_history.json"
+            hist_data = {
+                "_shorts_posts": {
+                    "2026-12-29": [
+                        {
+                            "id": 100557,
+                            "category": "jp_anime",
+                            "title": "One Room of Happiness",
+                            "date_ist": "2026-12-29",
+                            "reel_file": str(Path(tmpdir) / "missing.mp4"),
+                        }
+                    ]
+                }
+            }
+            hist_path.write_text(json.dumps(hist_data), encoding="utf-8")
+            with mock.patch.object(social_publisher, "upload_to_youtube") as mock_yt:
+                social_publisher.publish_daily_donghua(history_file=str(hist_path), date_iso="2026-12-29")
+                mock_yt.assert_not_called()
+            updated = json.loads(hist_path.read_text(encoding="utf-8"))
+            entry = updated["_shorts_posts"]["2026-12-29"][0]
+            self.assertTrue(entry.get("blocked_duplicate"))
+            self.assertEqual(entry.get("blocked_reason"), "blocklist:id=100557")
+
+        # 5. Website HTML files enforce blocklist.json & 100557 filtering
+        idx_html = (ROOT / "index.html").read_text(encoding="utf-8")
+        dh_html = (ROOT / "donghua-manhua.html").read_text(encoding="utf-8")
+        self.assertIn("blocklist.json", idx_html)
+        self.assertIn("100557", idx_html)
+        self.assertIn("isMediaAllowed", idx_html)
+        self.assertIn("blocklist.json", dh_html)
+        self.assertIn("100557", dh_html)
+        self.assertIn("isMediaAllowed", dh_html)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -8,6 +8,8 @@ import os
 import re
 import urllib.request
 
+from content_filter import check_media_allowed
+
 try:
     from PIL import Image
 except ImportError:
@@ -58,6 +60,7 @@ query ($page: Int, $perPage: Int) {
     media(type: ANIME, countryOfOrigin: "CN", sort: POPULARITY_DESC, isAdult: false) {
       id
       idMal
+      isAdult
       format
       status
       episodes
@@ -68,6 +71,7 @@ query ($page: Int, $perPage: Int) {
       title { english romaji }
       synonyms
       genres
+      tags { name isMediaSpoiler }
       averageScore
       description(asHtml: false)
       coverImage { extraLarge large }
@@ -364,6 +368,10 @@ def update_daily_donghua(post_to_telegram_fn=None):
             if m.get("countryOfOrigin") != "CN":
                 continue
             mid = m.get("id")
+            allowed, block_reason = check_media_allowed(m)
+            if not allowed:
+                print(f"[Donghua] Skipping '{(m.get('title') or {}).get('english') or (m.get('title') or {}).get('romaji')}' (id={mid}): {block_reason}")
+                continue
             if mid and mid not in seen_cn and not is_recently_posted(mid, history, media=m, lock=lock):
                 seen_cn.add(mid)
                 candidate_pool.append(m)

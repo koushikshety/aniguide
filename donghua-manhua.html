@@ -244,6 +244,18 @@
     }
 
     let page = 1, mode = "DONGHUA", q = null, hasNext = true, loading = false;
+    const BLOCKED_IDS = new Set([100557]);
+    const BLOCKED_TITLES = new Set(["one room of happiness", "sachi iro no one room"]);
+    const normFilterTitle = s => String(s||"").normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const blocklistReady = fetch("./blocklist.json").then(r=>r.ok?r.json():null).then(d=>{
+      if(!d) return;
+      (d.anilist_ids||[]).forEach(id=>BLOCKED_IDS.add(Number(id)));
+      (d.titles||[]).forEach(t=>{const n=normFilterTitle(t);if(n)BLOCKED_TITLES.add(n);});
+    }).catch(()=>{});
+    const isMediaAllowed = m => {
+      if (!m || BLOCKED_IDS.has(Number(m.id))) return false;
+      return ![m.title?.english, m.title?.romaji].filter(Boolean).some(t => BLOCKED_TITLES.has(normFilterTitle(t)));
+    };
     function switchCat(m, btn) { document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); document.getElementById("cnQuery").value=""; loadCn(null,m,false); }
     const searchCn = () => loadCn(document.getElementById("cnQuery").value.trim()||null, mode, false);
     const loadNext = () => { if (hasNext && !loading) { page++; loadCn(q, mode, true); } };
@@ -263,11 +275,12 @@
       if (search) vars.search = search;
       const gql = `query($page:Int,$search:String,$type:MediaType,$sort:[MediaSort]){Page(page:$page,perPage:40){pageInfo{total hasNextPage}media(search:$search,type:$type,countryOfOrigin:"CN",sort:$sort,isAdult:false){id title{english romaji}episodes chapters status averageScore coverImage{large}}}}`;
       try {
+        await blocklistReady;
         const res = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:vars})});
         const pd = (await res.json())?.data?.Page;
         if (!pd) throw new Error("Empty AniList response");
         hasNext = pd.pageInfo.hasNextPage;
-        const html = pd.media.map(i => {
+        const html = (pd.media || []).filter(isMediaAllowed).map(i => {
           const t = i.title.english || i.title.romaji || "Untitled";
           const safeT = escHtml(t);
           const badge = escHtml(isManhua ? `MANHUA • ${i.chapters?i.chapters+" Ch":i.status}` : `DONGHUA • ${i.episodes?i.episodes+" Eps":i.status}`);

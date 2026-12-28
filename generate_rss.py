@@ -13,6 +13,11 @@ from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
+from content_filter import (
+    check_media_allowed,
+    load_blocklist,
+)
+
 IST = ZoneInfo("Asia/Kolkata")
 SHORTS_HISTORY_KEY = "_shorts_posts"
 SHORTS_DAILY_QUOTA = {"jp_anime": 1, "cn_donghua": 1}
@@ -41,11 +46,13 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
   Page(page: $page, perPage: $perPage) {
     media(type: MANGA, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
       id
+      isAdult
       title { english romaji }
       synonyms
       description(asHtml: false)
       coverImage { extraLarge large }
       genres
+      tags { name isMediaSpoiler }
       averageScore
     }
   }
@@ -162,10 +169,13 @@ def _entry_is_published(entry):
 
 
 def is_queued_entry_blocked(entry, history, date_ist, lock=None):
-    """True when an unpublished queued Short is blocked by flag or active 30-day AniList/YouTube lock."""
+    """True when an unpublished queued Short is blocked by flag, blocklist, safety filter, or 30-day lock."""
     if not isinstance(entry, dict):
         return True
     if entry.get("blocked_duplicate"):
+        return True
+    allowed, _ = check_media_allowed(entry)
+    if not allowed:
         return True
     if _entry_is_published(entry):
         return False
@@ -348,10 +358,11 @@ def fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
 
 
 def build_blocked_lock(history):
-    """Combine local posted_history.json (30-day + permanent IDs) and YouTube 30-day uploads."""
+    """Combine local posted_history.json (30-day + permanent IDs), blocklist.json, and YouTube 30-day uploads."""
     cutoff_date = (get_ist_now().date() - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
-    blocked_ids = set()
-    blocked_titles = set()
+    bl = load_blocklist()
+    blocked_ids = set(bl.get("ids") or set())
+    blocked_titles = set(bl.get("titles") or set())
     yt_titles = set()
 
     for k, v in (history or {}).items():
@@ -456,6 +467,9 @@ def build_blocked_lock(history):
 
 
 def is_recently_posted(manga_id, history, media=None, lock=None):
+    allowed, _ = check_media_allowed(media if media is not None else manga_id)
+    if not allowed:
+        return True
     if manga_id is not None:
         try:
             mid = int(manga_id)
@@ -2292,6 +2306,10 @@ def fetch_manga(history, lock=None):
             random.shuffle(items)
             for item in items:
                 mid = item["id"]
+                allowed, block_reason = check_media_allowed(item)
+                if not allowed:
+                    print(f"[RSS] Skipping '{(item.get('title') or {}).get('english') or (item.get('title') or {}).get('romaji')}' (id={mid}): {block_reason}")
+                    continue
                 if mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
                     seen.add(mid)
                     combined.append(item)
@@ -2494,6 +2512,7 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
     media(type: ANIME, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
       id
       idMal
+      isAdult
       format
       status
       episodes
@@ -2508,6 +2527,7 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
       studios(isMain: true) { nodes { name } }
       characters(perPage: 6, sort: ROLE) { nodes { name { full } image { large } } }
       genres
+      tags { name isMediaSpoiler }
       averageScore
     }
   }
@@ -2520,6 +2540,7 @@ query ($page: Int, $perPage: Int, $country: CountryCode, $gt: FuzzyDateInt, $lt:
     media(type: ANIME, format: MOVIE, countryOfOrigin: $country, startDate_greater: $gt, startDate_lesser: $lt, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) {
       id
       idMal
+      isAdult
       format
       status
       episodes
@@ -2535,6 +2556,7 @@ query ($page: Int, $perPage: Int, $country: CountryCode, $gt: FuzzyDateInt, $lt:
       studios(isMain: true) { nodes { name } }
       characters(perPage: 6, sort: ROLE) { nodes { name { full } image { large } } }
       genres
+      tags { name isMediaSpoiler }
       averageScore
     }
   }
@@ -2762,6 +2784,10 @@ def fetch_new_releasing_movies(
         mid = item.get("id")
         if mid in b_ids:
             continue
+        allowed, block_reason = check_media_allowed(item)
+        if not allowed:
+            print(f"[AniList:Movie] Skipping id={mid}: {block_reason}")
+            continue
         if int(item.get("popularity") or 0) < min_pop:
             continue
         if not item.get("description"):
@@ -2835,6 +2861,10 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
                 if item.get("countryOfOrigin") != "JP":
                     continue
                 mid = item.get("id")
+                allowed, block_reason = check_media_allowed(item)
+                if not allowed:
+                    print(f"[JP-Shorts] Skipping '{(item.get('title') or {}).get('english') or (item.get('title') or {}).get('romaji')}' (id={mid}): {block_reason}")
+                    continue
                 if mid and mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
                     seen.add(mid)
                     candidate_pool.append(item)

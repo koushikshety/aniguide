@@ -408,6 +408,35 @@
     renderWatchOrderGrid("all");
 
     const cache = {}; let page=1, mode="this_month", searchQ=null, hasNext=true, loading=false, activePopId="q_source", selOpt="";
+    const BLOCKED_IDS = new Set([100557]);
+    const BLOCKED_TITLES = new Set(["one room of happiness", "sachi iro no one room"]);
+    const normFilterTitle = s => String(s||"").normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const blocklistReady = fetch("./blocklist.json").then(r=>r.ok?r.json():null).then(d=>{
+      if(!d) return;
+      (d.anilist_ids||[]).forEach(id=>BLOCKED_IDS.add(Number(id)));
+      (d.titles||[]).forEach(t=>{const n=normFilterTitle(t);if(n)BLOCKED_TITLES.add(n);});
+    }).catch(()=>{});
+    const MINOR_RE=/\b(?:minor|minors|child|children|kid|kids|underage|little\s+girl|little\s+boy|young\s+girl|young\s+boy|schoolgirl|schoolboy|middle[- ]school(?:er)?|junior[- ]high(?:er)?|elementary[- ]school(?:er)?|grade[- ]school(?:er)?|teenager|teenage\s+(?:girl|boy)|(?:[4-9]|1[0-7])[- ]year[- ]old|(?:girl|boy)\s+aged\s+(?:[4-9]|1[0-7]))\b/i;
+    const ABDUCT_RE=/\b(?:abduct(?:s|ed|ing|ion)?|kidnap(?:s|ped|ping|per|pers)?|captive|held\s+captive|taken\s+captive|locks?\s+(?:her|him|them)\s+(?:up|away)|stockholm\s+syndrome|traffick(?:ed|ing))\b/i;
+    const ABUSE_RE=/\b(?:abus(?:e|ed|es|ing|ive)|domestic\s+violence|(?:physical|sexual|emotional|child)\s+abuse|maltreat(?:ed|ment)?|molest(?:s|ed|ing|ation)?|sexually\s+assault(?:s|ed|ing)?|groom(?:s|ed|ing))\b/i;
+    const ADULT_PARTNER_RE=/\b(?:adult|adults|grown\s+man|grown\s+woman|older\s+man|older\s+woman|teacher|professor|sensei|uncle|stepfather|stepdad|stepbrother|kidnapper|captor|stalker|middle[- ]aged|salaryman|office\s+worker|(?:2[0-9]|3[0-9]|4[0-9]|5[0-9])[- ]year[- ]old)\b/i;
+    const ROMANCE_RE=/\b(?:romanc(?:e|es|ing|tic)|falls?\s+in\s+love|in\s+love\s+with|marry|marries|marriage|wedding|get\s+married|dating|dates|lovers?|engaged|engagement|affair|seduce(?:s|d|ing)?|groom(?:s|ed|ing)|confess(?:es|ed)?\s+(?:his|her)\s+love|live\s+together\s+as\s+(?:a\s+)?couple|promise\s+to\s+marry)\b/i;
+    const EXPLICIT_MINOR_ROMANCE_RE=/\b(?:pedophil(?:e|ia)|lolicon|shotacon|child\s+bride|underage\s+(?:romance|relationship|lover|marriage)|marries\s+a\s+(?:child|minor|little\s+girl|(?:[4-9]|1[0-5])[- ]year[- ]old))\b/i;
+    const BENIGN_ABUSE_RE=/\b(?:abuse\s+of\s+(?:power|authority|magic|trust)|abusing\s+(?:his|her|their|its)\s+(?:power|powers|authority|ability|abilities|system)|(?:drug|substance|alcohol)\s+abuse)\b/gi;
+    function isMediaAllowed(m){
+      if(!m) return false;
+      if(typeof m==="number"||typeof m==="string") return !BLOCKED_IDS.has(Number(m));
+      if(BLOCKED_IDS.has(Number(m.id))) return false;
+      const titles=[m.title?.english,m.title?.romaji,m.title?.native].filter(Boolean);
+      if(titles.some(t=>BLOCKED_TITLES.has(normFilterTitle(t)))) return false;
+      const text=[...titles,(m.description||"").replace(/<[^>]*>/g," ")].join(" ");
+      if(EXPLICIT_MINOR_ROMANCE_RE.test(text)) return false;
+      const hasMinor=MINOR_RE.test(text);
+      if(hasMinor&&(ABDUCT_RE.test(text)||ABUSE_RE.test(text.replace(BENIGN_ABUSE_RE," "))||(ADULT_PARTNER_RE.test(text)&&ROMANCE_RE.test(text)))) return false;
+      const genres=(m.genres||[]).map(g=>String(g).toLowerCase());
+      if(genres.includes("romance")&&hasMinor&&(ADULT_PARTNER_RE.test(text)||ABDUCT_RE.test(text))) return false;
+      return true;
+    }
     const getSaved = () => { try { return JSON.parse(localStorage.getItem("kv_saved")||"{}"); } catch { return {}; } };
 
     function toggleSave(e,id){
@@ -444,7 +473,7 @@
       gBox.classList.remove("show");
       if(tab==="saved"){
         mode="saved";
-        const list=Object.values(getSaved());
+        const list=Object.values(getSaved()).filter(isMediaAllowed);
         document.getElementById("load-more-wrap").style.display="none";
         document.getElementById("catalog-status").textContent=`❤️ ${list.length} Saved Titles in Your Watchlist`;
         renderCards(list,false);
@@ -455,8 +484,9 @@
 
     function renderCards(list,append){
       const grid=document.getElementById("anime-grid"),saved=getSaved();
-      if(!append&&!list.length){grid.innerHTML="<p style='color:var(--muted);'>No titles found here yet.</p>";return;}
-      const html=list.map(a=>{
+      const visible=(list||[]).filter(isMediaAllowed);
+      if(!append&&!visible.length){grid.innerHTML="<p style='color:var(--muted);'>No titles found here yet.</p>";return;}
+      const html=visible.map(a=>{
         cache[a.id]=a;
         const t=a.title.english||a.title.romaji||"Untitled";
         const safeT=escHtml(t);
@@ -488,12 +518,13 @@
       if(q)vars.search=q;else if(m==="this_month"){vars.season="FALL";vars.seasonYear=2026;}else if(m==="this_year")vars.seasonYear=2026;
       const gql=`query($page:Int,$search:String,$season:MediaSeason,$seasonYear:Int,$type:MediaType,$sort:[MediaSort]){Page(page:$page,perPage:40){pageInfo{total hasNextPage}media(search:$search,season:$season,seasonYear:$seasonYear,type:$type,sort:$sort,isAdult:false){id type chapters volumes title{english romaji native}format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres}}}`;
       try{
+        await blocklistReady;
         const res=await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:vars})});
         const json=await res.json();
         const pd=json?.data?.Page;
         if(!pd) throw new Error("Empty AniList response");
         hasNext=pd.pageInfo.hasNextPage;
-        renderCards(pd.media,append);
+        renderCards((pd.media||[]).filter(isMediaAllowed),append);
         document.getElementById("catalog-status").textContent=`Showing ${grid.querySelectorAll(".card").length} of ${(pd.pageInfo.total||10000).toLocaleString()} titles`;
         wrap.style.display=hasNext?"block":"none";
       } catch {
@@ -502,13 +533,15 @@
     }
 
     async function fetchMediaById(id) {
-      if (cache[id]) return cache[id];
+      await blocklistReady;
+      if (!isMediaAllowed(id)) return null;
+      if (cache[id]) return isMediaAllowed(cache[id]) ? cache[id] : null;
       const gql = `query($id:Int){Media(id:$id,isAdult:false){id type chapters volumes title{english romaji native}format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres}}`;
       try {
         const res = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:{id:Number(id)}})});
         const media = (await res.json())?.data?.Media;
-        if (media) cache[media.id] = media;
-        return media || null;
+        if (media && isMediaAllowed(media)) { cache[media.id] = media; return media; }
+        return null;
       } catch { return null; }
     }
 
@@ -523,7 +556,7 @@
     },{passive:true});
 
     async function openDetail(id, highlightCommentId = null){
-      const a=cache[id];if(!a)return;const t=a.title.english||a.title.romaji||"Untitled";
+      const a=cache[id];if(!a||!isMediaAllowed(a))return;const t=a.title.english||a.title.romaji||"Untitled";
       const safeT=escHtml(t), safeRomaji=escHtml(a.title.romaji||""), desc=escHtml((a.description||"Summary coming soon.").replace(/<[^>]*>/g,""));
       document.getElementById("detailContent").innerHTML=`<div class="hero"><div class="hero-bg"><img src="${escHtml(a.bannerImage||a.coverImage.extraLarge)}" alt="" /></div><div class="hero-content"><img class="hero-poster" src="${escHtml(a.coverImage.extraLarge)}" alt="${safeT}" width="132" height="186" /><h2 style="margin-top:8px;">${safeT}</h2><p style="font-size:.8rem;color:var(--muted);">${safeRomaji} • ${escHtml(fmtSched(a))}</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px;"><a class="buy-btn" style="padding:8px 14px;" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' manga box set')}&amp;tag=${AMAZON_TAG}" target="_blank" rel="nofollow sponsored noopener">Buy Manga</a><a class="merch-btn" style="padding:8px 14px;" href="https://www.amazon.in/s?k=${encodeURIComponent(t+' figure hoodie')}&amp;tag=${AMAZON_TAG}" target="_blank" rel="nofollow sponsored noopener">Figures &amp; Merch</a></div></div></div><div class="d-panel"><p style="font-size:.86rem;line-height:1.6;color:#c9d1d9;">${desc}</p><div class="meta-grid"><div><b>Type:</b> ${escHtml(a.format||"TV")}</div><div><b>Status:</b> ${escHtml(a.status||"")}</div><div><b>Episodes:</b> ${escHtml(a.episodes||"Ongoing")}</div><div><b>Score:</b> ${escHtml(a.averageScore||"New")}%</div></div><div class="tags">${(a.genres||[]).map(g=>`<span class="tag">${escHtml(g)}</span>`).join("")}</div></div><div class="comments"><h3>Comments</h3><textarea id="cText" rows="2" placeholder="Write a comment *"></textarea><div class="two-col"><input id="cName" value="${escHtml(localStorage.getItem('ag_name')||'')}" placeholder="Name *" /><input id="cEmail" value="${escHtml(localStorage.getItem('ag_email')||'')}" placeholder="Email *" /></div><button class="surprise" style="margin-top:8px;padding:0 18px;" onclick="postComment(${a.id})">Post Comment</button><div class="c-list" id="cList"></div></div>`;
       document.getElementById("detailOverlay").classList.add("open");
