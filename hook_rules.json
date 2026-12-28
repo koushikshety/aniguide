@@ -1,0 +1,72 @@
+{
+  "word_limits": {
+    "spoken_min": 6,
+    "spoken_max": 13,
+    "screen_min": 2,
+    "screen_max": 5
+  },
+  "banned_phrases": [
+    "did you know",
+    "in this video",
+    "welcome back",
+    "ever wondered",
+    "get ready",
+    "today we",
+    "believe it or not",
+    "let's dive in",
+    "buckle up",
+    "in the world of",
+    "you won't believe"
+  ],
+  "archetypes": {
+    "jp_anime": [
+      {
+        "id": "hidden_foreshadow",
+        "label": "Hidden Foreshadow",
+        "description": "Reveal an early detail or clue that secretly flips the whole premise."
+      },
+      {
+        "id": "power_contradiction",
+        "label": "Power Contradiction",
+        "description": "Contrast an apparent weakness or ordinary role with a terrifying true threat."
+      },
+      {
+        "id": "consequence_first",
+        "label": "Consequence First",
+        "description": "Open with the immediate brutal cost, rule, or fallout before explaining why."
+      },
+      {
+        "id": "dark_truth",
+        "label": "Dark Truth",
+        "description": "Expose the grim reality hiding behind a bright, heroic, or mundane surface."
+      }
+    ],
+    "cn_donghua": [
+      {
+        "id": "realm_gap",
+        "label": "Realm Gap",
+        "description": "Contrast an impossible cultivation or power-tier gap nobody is meant to cross."
+      },
+      {
+        "id": "forbidden_price",
+        "label": "Forbidden Price",
+        "description": "Lead with the lethal cost or taboo attached to a technique, relic, or pact."
+      },
+      {
+        "id": "humiliation_reversal",
+        "label": "Humiliation Reversal",
+        "description": "Start at the exact moment a mocked outcast is about to shatter expectations."
+      },
+      {
+        "id": "secret_identity",
+        "label": "Secret Identity",
+        "description": "Tease a concealed lineage, past life, or hidden master identity driving events."
+      }
+    ]
+  },
+  "history": {
+    "window_days": 30,
+    "max_entries": 60,
+    "exclude_last_archetypes": 2
+  }
+}

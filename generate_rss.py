@@ -3091,6 +3091,8 @@ def prepare_daily_jp_anime_shorts(history):
             "youtube_description": script_meta.get("youtube_description") or "",
             "verdict": script_meta.get("verdict") or "",
             "where_to_start": script_meta.get("where_to_start") or "",
+            "hook_pattern": script_meta.get("hook_pattern") or "",
+            "hook_master_category": script_meta.get("hook_master_category") or "",
             "script_beats": script_meta.get("beats") or [],
             "fact_check": fc_meta,
             "vision_qa": {"pass": True},

@@ -921,6 +921,8 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                 write_daily_status_log(today_ist, title, entry.get("id"), cat, "blocked", "vision_qa", "VisualQA rejected or unchecked")
                 continue
 
+        upload_succeeded_this_run = False
+
         if yt_done:
             print(f"[YouTube] ({idx}/{total}) Already posted '{title}' for {entry.get('date_ist', today_ist)} (id={entry.get('youtube_id')}), skipping.")
         else:
@@ -929,6 +931,7 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                 if yt_id:
                     entry["youtube"] = True
                     entry["youtube_id"] = yt_id
+                    upload_succeeded_this_run = True
                     if not already_started:
                         published_counts[cat] += 1
                         already_started = True
@@ -944,6 +947,7 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                 if ig_id:
                     entry["instagram"] = True
                     entry["instagram_id"] = ig_id
+                    upload_succeeded_this_run = True
                     if not already_started:
                         published_counts[cat] += 1
                         already_started = True
@@ -959,9 +963,29 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                 if tg_id:
                     entry["telegram"] = True
                     entry["telegram_message_id"] = tg_id
+                    upload_succeeded_this_run = True
                     save_posted_history(history, history_file)
             except Exception as err:
                 print(f"[Telegram] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
+
+        no_upload_mode = os.environ.get("NO_UPLOAD", "").strip().lower() in ("1", "true", "yes")
+        if upload_succeeded_this_run and not no_upload_mode and not entry.get("hook_history_recorded"):
+            spoken_hook = str(
+                ((entry.get("script_beats") or [{}])[0] or {}).get("display_text")
+                or entry.get("spoken_hook")
+                or ""
+            ).strip()
+            arch_id = str(entry.get("hook_pattern") or "").strip()
+            if spoken_hook and arch_id and arch_id != "safe_fallback":
+                import hook_master
+                hook_master.record_hook_history(
+                    topic=title,
+                    category=str(entry.get("hook_master_category") or cat),
+                    archetype_id=arch_id,
+                    spoken_hook=spoken_hook,
+                )
+                entry["hook_history_recorded"] = True
+                save_posted_history(history, history_file)
 
     print(
         f"[GeminiQuota] script_calls=0 tts_calls=0 "

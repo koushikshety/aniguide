@@ -1022,6 +1022,312 @@ class TestAniguideRegressionAll(unittest.TestCase):
         self.assertIsNone(sc_blocked)
         self.assertFalse(fc_blocked["pass"])
 
+    def test_hook_master_system_and_integration(self) -> None:
+        """Hook Master config, deterministic gate/scorer, 30d/60 history, zero-extra-call wiring, and workflow persistence."""
+        from datetime import datetime, timedelta, timezone
+        import json
+        import os
+        import tempfile
+        import yaml
+        import hook_master
+        import short_voice_engine
+
+        # 1. Config check (hook_rules.json)
+        rules = hook_master.load_hook_rules(ROOT / "hook_rules.json")
+        self.assertEqual(rules["word_limits"]["spoken_min"], 6)
+        self.assertEqual(rules["word_limits"]["spoken_max"], 13)
+        self.assertEqual(rules["word_limits"]["screen_max"], 5)
+        for phrase in (
+            "did you know", "in this video", "welcome back", "ever wondered",
+            "get ready", "today we", "believe it or not", "let's dive in",
+            "buckle up", "in the world of", "you won't believe",
+        ):
+            self.assertIn(phrase, rules["banned_phrases"])
+        jp_ids = [a["id"] for a in rules["archetypes"]["jp_anime"]]
+        cn_ids = [a["id"] for a in rules["archetypes"]["cn_donghua"]]
+        self.assertEqual(set(jp_ids), {"hidden_foreshadow", "power_contradiction", "consequence_first", "dark_truth"})
+        self.assertEqual(set(cn_ids), {"realm_gap", "forbidden_price", "humiliation_reversal", "secret_identity"})
+
+        # 2. pick_allowed_archetypes excludes last 2 entries
+        hist_sample = [
+            {"category": "jp_anime", "archetype_id": "hidden_foreshadow", "spoken_hook": "One quiet rule breaks this academy."},
+            {"category": "jp_anime", "archetype_id": "power_contradiction", "spoken_hook": "A weak healer actually controls time."},
+        ]
+        allowed_jp = hook_master.pick_allowed_archetypes(rules, hist_sample, "jp_anime")
+        self.assertEqual(set(allowed_jp), {"consequence_first", "dark_truth"})
+
+        # 3. validate_candidate deterministic gate
+        src_demo = "Sung Jinwoo hides a deadly secret inside the lowest dungeon."
+        # Too short (<6 words)
+        ok, reasons = hook_master.validate_candidate({"spoken_hook": "Too short hook here.", "screen_text": "SHORT HOOK", "source_line": src_demo}, rules, hist_sample)
+        self.assertFalse(ok)
+        # Missing source_line
+        ok, _ = hook_master.validate_candidate({"spoken_hook": "Sung Jinwoo hides a deadly secret inside the lowest dungeon.", "screen_text": "DEADLY SECRET"}, rules, hist_sample)
+        self.assertFalse(ok)
+        # Too long (>13 words)
+        ok, _ = hook_master.validate_candidate({
+            "spoken_hook": "One two three four five six seven eight nine ten eleven twelve thirteen fourteen.",
+            "screen_text": "TOO LONG",
+            "source_line": src_demo,
+        }, rules, hist_sample)
+        self.assertFalse(ok)
+        # screen_text copies spoken_hook (4+ overlapping words)
+        ok, _ = hook_master.validate_candidate({
+            "spoken_hook": "Sung Jinwoo hides a deadly secret inside the lowest dungeon.",
+            "screen_text": "Sung Jinwoo hides a deadly",
+            "source_line": src_demo,
+        }, rules, hist_sample)
+        self.assertFalse(ok)
+        # Banned phrase & theater or wait
+        ok, _ = hook_master.validate_candidate({
+            "spoken_hook": "Did you know Sung Jinwoo hides a deadly secret inside?",
+            "screen_text": "DEADLY SECRET",
+            "source_line": src_demo,
+        }, rules, hist_sample)
+        self.assertFalse(ok)
+        ok, _ = hook_master.validate_candidate({
+            "spoken_hook": "Is Sung Jinwoo worth theater or wait right now?",
+            "screen_text": "THEATER OR WAIT",
+            "source_line": src_demo,
+        }, rules, hist_sample)
+        self.assertFalse(ok)
+        # Duplicate 3-word opening stem from history
+        ok, _ = hook_master.validate_candidate({
+            "spoken_hook": "One quiet rule ruins every single hunter in the tower.",
+            "screen_text": "TOWER RULE",
+            "source_line": src_demo,
+        }, rules, hist_sample)
+        self.assertFalse(ok)
+        # Broken TTS punctuation ('...' or mid-sentence '!')
+        ok, _ = hook_master.validate_candidate({
+            "spoken_hook": "Sung Jinwoo hides a secret... inside this broken dungeon.",
+            "screen_text": "BROKEN DUNGEON",
+            "source_line": src_demo,
+        }, rules, hist_sample)
+        self.assertFalse(ok)
+        ok, _ = hook_master.validate_candidate({
+            "spoken_hook": "Wait! Sung Jinwoo hides a deadly secret inside this dungeon.",
+            "screen_text": "DEADLY SECRET",
+            "source_line": src_demo,
+        }, rules, hist_sample)
+        self.assertFalse(ok)
+
+        # 4. score_candidate & rank_candidates
+        c_weak = {
+            "archetype_id": "dark_truth",
+            "spoken_hook": "This quiet village holds one strange little mystery for travelers.",
+            "screen_text": "ANOTHER VILLAGE TALE HERE TODAY",
+            "entity_named": "Alden",
+            "source_line": "This quiet village holds one strange little mystery for travelers.",
+        }
+        c_strong = {
+            "archetype_id": "power_contradiction",
+            "spoken_hook": "Sung Jinwoo is the weakest hunter until one dungeon breaks every rule.",
+            "screen_text": "WEAKEST TO DEADLIEST",
+            "entity_named": "Sung Jinwoo",
+            "source_line": "Sung Jinwoo is the weakest hunter until one dungeon breaks every rule.",
+        }
+        ranked = hook_master.rank_candidates([c_weak, c_strong], rules, history=[])
+        self.assertEqual(len(ranked), 2)
+        self.assertEqual(ranked[0]["archetype_id"], "power_contradiction")
+        self.assertGreater(ranked[0]["score"], ranked[1]["score"])
+
+        # 5. Rolling 30-day & 60-entry history cap
+        now = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
+        old_entry = {"topic": "Old", "category": "jp_anime", "archetype_id": "dark_truth", "spoken_hook": "Old hook from last month.", "timestamp": (now - timedelta(days=31)).isoformat()}
+        fresh_entries = [
+            {"topic": f"Show {i}", "category": "jp_anime", "archetype_id": "dark_truth", "spoken_hook": f"Unique hook number {i} for this test.", "timestamp": (now - timedelta(days=1)).isoformat()}
+            for i in range(65)
+        ]
+        pruned = hook_master.prune_hook_history([old_entry] + fresh_entries, now=now, max_days=30, max_entries=60)
+        self.assertEqual(len(pruned), 60)
+        self.assertEqual(pruned[0]["topic"], "Show 5")
+
+        # 6. End-to-end integration with short_voice_engine (0 extra calls, batch spoken+screen check, fallback, no history write in test/NO_UPLOAD)
+        real_src = "After dying from overwork, Liam wakes up inside a sci-fi game and rules his territory."
+        hm_cands = [
+            {
+                "archetype_id": "consequence_first",
+                "spoken_hook": "Liam wakes up inside a brutal sci-fi game after dying from overwork.",
+                "screen_text": "TRAPPED IN GAME",
+                "entity_named": "Liam",
+                "source_line": real_src,
+            },
+            {
+                "archetype_id": "dark_truth",
+                "spoken_hook": "Overwork killed Liam before he woke up inside a sci-fi game.",
+                "screen_text": "SECOND LIFE RULE",
+                "entity_named": "Liam",
+                "source_line": real_src,
+            },
+            {
+                "archetype_id": "hidden_foreshadow",
+                "spoken_hook": "One fatal mistake turns Liam into a sci-fi game ruler.",
+                "screen_text": "FATAL GAME RULE",
+                "entity_named": "Liam",
+                "source_line": real_src,
+            },
+            {
+                "archetype_id": "power_contradiction",
+                "spoken_hook": "Did you know Liam wakes up inside a game?",  # banned phrase -> rejected by gate
+                "screen_text": "BANNED",
+                "entity_named": "Liam",
+                "source_line": real_src,
+            },
+            {
+                "archetype_id": "dark_truth",
+                "spoken_hook": "Too short.",  # <6 words -> rejected by gate
+                "screen_text": "SHORT",
+                "entity_named": "Liam",
+                "source_line": real_src,
+            },
+        ]
+        base_beats = [
+            {"id": "hook", "display_text": "Placeholder hook?", "spoken_text": "Placeholder hook?"},
+            {"id": "stakes", "display_text": "Overwork ended his first life.", "spoken_text": "Overwork ended his first life."},
+            {"id": "escalation", "display_text": "Now he rules a sci-fi territory.", "spoken_text": "Now he rules a sci-fi territory."},
+            {"id": "turn", "display_text": "Watch it if you enjoy ruthless isekai.", "spoken_text": "Watch it if you enjoy ruthless isekai."},
+            {"id": "closer", "display_text": "Would you rule fairly or selfishly here?", "spoken_text": "Would you rule fairly or selfishly here?"},
+        ]
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp_hist = Path(td) / "hook_history.json"
+            tmp_hist.write_text("[]", encoding="utf-8")
+
+            calls = {"script": 0, "judge": 0, "verify": 0, "fc": 0}
+            seen_verify_ids: list[str] = []
+            def _fake_hm_flow(prompt, **kwargs):
+                if "ITEMS:" in prompt:
+                    calls["verify"] += 1
+                    items = json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])
+                    seen_verify_ids.extend(it["id"] for it in items)
+                    return {"results": [{"id": it["id"], "supported": True, "reason": "ok"} for it in items]}
+                if "HOOK CANDIDATES" in prompt:
+                    calls["judge"] += 1
+                    return {
+                        "hooks": [
+                            {"index": 0, "valid": True, "source_line": real_src, "score": 9, "reason": "ok"},
+                            {"index": 1, "valid": True, "source_line": real_src, "score": 8, "reason": "ok"},
+                            {"index": 2, "valid": True, "source_line": real_src, "score": 8, "reason": "ok"},
+                        ],
+                        "questions": [
+                            {"index": 0, "valid": True, "source_line": real_src, "score": 9, "reason": "ok"},
+                        ],
+                    }
+                if "SCRIPT TO CHECK:" in prompt:
+                    calls["fc"] += 1
+                    # Top hook fails fact-check, script_pass=True -> should fall back to #2 with 0 extra Gemini calls
+                    return {"pass": False, "script_pass": True, "hook_ok": False, "question_ok": True, "reason": "top hook unsupported", "issues": []}
+                calls["script"] += 1
+                return {
+                    "hook_master_candidates": hm_cands,
+                    "question_candidates": ["Would you rule fairly or selfishly here?"],
+                    "hook_pattern": "consequence_first",
+                    "phonetic_map": {"Liam": "Lee-um"},
+                    "verdict": "Watch it if you enjoy ruthless isekai.",
+                    "where_to_start": "Episode 1",
+                    "youtube_title": "Evil Lord #Shorts",
+                    "youtube_description": "Liam wakes up inside a sci-fi game.",
+                    "beats": [dict(b) for b in base_beats],
+                }
+
+            with (
+                mock.patch.object(hook_master, "DEFAULT_HISTORY_PATH", tmp_hist),
+                mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+                mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_hm_flow),
+            ):
+                sc_ok, fc_ok = short_voice_engine.generate_and_fact_check_script(
+                    "Evil Lord", "Sci-Fi", 80, real_src, media_label="ANIME"
+                )
+            self.assertIsNotNone(sc_ok)
+            self.assertTrue(fc_ok["pass"])
+            self.assertEqual(calls, {"script": 1, "judge": 1, "verify": 1, "fc": 1})
+            # Both spoken_hook (h_*) and screen_text (hs_*) verified in the single batch call
+            self.assertTrue(any(i.startswith("h_") for i in seen_verify_ids))
+            self.assertTrue(any(i.startswith("hs_") for i in seen_verify_ids))
+            # Top hook fell back to next valid ranked candidate (#2) with ALL-CAPS screen_text and phonetic spoken_text
+            self.assertNotEqual(sc_ok["beats"][0]["display_text"], hm_cands[0]["spoken_hook"])
+            self.assertIn("Lee-um", sc_ok["beats"][0]["spoken_text"])
+            self.assertNotIn("Lee-um", sc_ok["beats"][0]["display_text"])
+            self.assertEqual(sc_ok["thumbnail_hook"], sc_ok["thumbnail_hook"].upper())
+            # Script generation alone does NOT write hook_history.json (only written after platform upload succeeds)
+            self.assertEqual(json.loads(tmp_hist.read_text(encoding="utf-8")), [])
+
+            # When all candidates fail gate, safe fallback is used & never blocks video (even for unreleased titles)
+            def _fake_all_bad_hooks(prompt, **kwargs):
+                if "SCRIPT TO CHECK:" in prompt:
+                    return {"pass": True, "script_pass": True, "hook_ok": True, "question_ok": True, "reason": "ok", "issues": []}
+                res = _fake_hm_flow(prompt, **kwargs)
+                if "hook_master_candidates" in res:
+                    res["hook_master_candidates"] = [
+                        {"archetype_id": "dark_truth", "spoken_hook": "Too short.", "screen_text": "SHORT", "entity_named": "Liam", "source_line": ""}
+                    ]
+                return res
+
+            with (
+                mock.patch.object(hook_master, "DEFAULT_HISTORY_PATH", tmp_hist),
+                mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+                mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_all_bad_hooks),
+            ):
+                sc_fb, fc_fb = short_voice_engine.generate_and_fact_check_script(
+                    "Unreleased Show", "Sci-Fi", None, real_src, media_label="ANIME", is_upcoming=True
+                )
+            self.assertIsNotNone(sc_fb)
+            self.assertTrue(fc_fb["pass"])
+            self.assertEqual(sc_fb["beats"][0]["display_text"], short_voice_engine.SAFE_FALLBACK_HOOK)
+
+            # social_publisher writes hook_history.json ONLY after at least one platform upload succeeds (and not in NO_UPLOAD)
+            import social_publisher
+            posted_hist_path = Path(td) / "posted_history.json"
+            reel_file = Path(td) / "reel.mp4"
+            reel_file.write_bytes(b"fake")
+            today_ist = "2026-12-28"
+            posted_payload = {
+                "_shorts_posts": {
+                    today_ist: [{
+                        "id": 101,
+                        "anilist_id": 101,
+                        "category": "jp_anime",
+                        "title": "Evil Lord",
+                        "reel_file": str(reel_file),
+                        "hook_pattern": "dark_truth",
+                        "hook_master_category": "jp_anime",
+                        "script_beats": sc_ok["beats"],
+                        "fact_check": {"pass": True, "checked": True},
+                    }]
+                }
+            }
+            posted_hist_path.write_text(json.dumps(posted_payload), encoding="utf-8")
+
+            with (
+                mock.patch.object(hook_master, "DEFAULT_HISTORY_PATH", tmp_hist),
+                mock.patch.object(social_publisher, "verify_reel_visuals", return_value=True),
+                mock.patch("quality_gate.run_quality_gate", return_value=(True, [])),
+                mock.patch.object(social_publisher, "upload_to_youtube", return_value="yt_ok_1"),
+                mock.patch.object(social_publisher, "upload_to_instagram", return_value=None),
+                mock.patch.object(social_publisher, "upload_short_to_telegram", return_value=None),
+            ):
+                with mock.patch.dict(os.environ, {"NO_UPLOAD": "1"}):
+                    social_publisher.publish_daily_donghua(history_file=str(posted_hist_path), date_iso=today_ist)
+                self.assertEqual(json.loads(tmp_hist.read_text(encoding="utf-8")), [])
+
+                posted_hist_path.write_text(json.dumps(posted_payload), encoding="utf-8")
+                with mock.patch.dict(os.environ, {"NO_UPLOAD": ""}):
+                    social_publisher.publish_daily_donghua(history_file=str(posted_hist_path), date_iso=today_ist)
+                saved_hist = json.loads(tmp_hist.read_text(encoding="utf-8"))
+                self.assertEqual(len(saved_hist), 1)
+                self.assertEqual(saved_hist[0]["category"], "jp_anime")
+                self.assertEqual(saved_hist[0]["spoken_hook"], sc_ok["beats"][0]["display_text"])
+
+        # 7. Workflow persists hook_history.json without breaking concurrency or artifact upload
+        wf_text = (ROOT / ".github" / "workflows" / "daily-rss.yml").read_text(encoding="utf-8")
+        self.assertIn("hook_history.json", wf_text)
+        wf_data = yaml.safe_load(wf_text) or {}
+        self.assertEqual((wf_data.get("concurrency") or {}).get("group"), "daily-rss-update")
+        steps = ((wf_data.get("jobs") or {}).get("update-rss") or {}).get("steps") or []
+        art_step = next(s for s in steps if str(s.get("uses") or "").startswith("actions/upload-artifact@"))
+        self.assertEqual(str(art_step.get("if") or "").strip(), "always()")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

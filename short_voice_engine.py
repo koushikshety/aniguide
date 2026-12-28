@@ -29,6 +29,8 @@ from typing import Any
 from google import genai
 from google.genai import types
 
+import hook_master
+
 TTS_PRIMARY_MODEL = "gemini-3.8-flash-tts"
 TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
 TTS_MODEL_CHAIN = (TTS_PRIMARY_MODEL, TTS_FALLBACK_MODEL)
@@ -698,13 +700,17 @@ def _validate_short_script(
     series_title: str = "",
     hook_pattern: str = "",
     recent_hook_patterns: list[str] | None = None,
+    hook_master_active: bool = False,
 ) -> tuple[bool, str]:
-    """Validate hook (<10 words, no title/studio/year start), closer/ending, and banned filler."""
+    """Validate hook (<10 words, or 6-13 words for Hook Master; no title/studio/year start), closer/ending, and banned filler."""
     if not isinstance(beats, list) or len(beats) < 3:
         return False, "need at least 3 beats"
     hook_disp = str(beats[0].get("display_text") or "").strip()
     hook_words = hook_disp.split()
-    if not hook_words or len(hook_words) >= 10:
+    if hook_master_active:
+        if not (6 <= len(hook_words) <= 13):
+            return False, f"hook_master hook must be 6-13 words (got {len(hook_words)})"
+    elif not hook_words or len(hook_words) >= 10:
         return False, f"hook must be under 10 words (got {len(hook_words)})"
     low_hook = hook_disp.lower()
     for bad in _BANNED_HOOK_PHRASES:
@@ -885,10 +891,21 @@ def generate_short_script(
             + "\n"
         )
 
+    hm_rules = hook_master.load_hook_rules()
+    hm_history = hook_master.load_hook_history()
+    hm_category = hook_master.category_from_media_label(media_label)
+    hm_allowed_archetypes = hook_master.pick_allowed_archetypes(hm_rules, hm_history, hm_category)
+    hm_arch_str = ", ".join(hm_allowed_archetypes) if hm_allowed_archetypes else "hidden_foreshadow"
+
     prompt = f"""Write a 5-beat vertical short narration script for "{title}" ({kind}).
 SOURCE DATA (use ONLY facts from this block — NEVER invent plot points, episode numbers, or claims):
 {source_block}
 {take_block}{movie_prompt_block}{unreleased_rule}{patterns_block}{feedback_block}
+
+HOOK MASTER CANDIDATES (generate 5 structured options in "hook_master_candidates"):
+- Category: {hm_category}. Allowed archetype_id values (use ONLY these, and ONLY if SOURCE DATA supports them): {hm_arch_str}
+- Each candidate MUST have: "archetype_id", "spoken_hook" (6-13 words, no "..." or mid-sentence "!"), "screen_text" (2-5 punchy words, NOT a verbatim copy of spoken_hook), "entity_named" (concrete named character/artifact/place from SOURCE DATA, ideally in first 5 words of spoken_hook), "source_line" (EXACT verbatim line from SOURCE DATA proving both spoken_hook and screen_text).
+- No invented secrets, twists, or spoilers. NEVER use "theater or wait?".
 
 STRICT RULES:
 1. Total length: STRICTLY 40 to 55 words across all 5 beats combined (must fit under 22 seconds). Keep every sentence crisp, natural English.
@@ -966,27 +983,47 @@ Return ONLY valid JSON:
                     "spoken_text": sp,
                 })
             hook_pattern = str(data.get("hook_pattern") or "").strip().lower()
+            hm_ranked: list[dict[str, Any]] = []
+            hm_winner: dict[str, Any] | None = None
+            hm_active = False
+            raw_hm = data.get("hook_master_candidates")
+            if raw_hm is not None and len(beats) >= 3:
+                hm_parsed = hook_master.parse_candidates(raw_hm)
+                hm_ranked = hook_master.rank_candidates(hm_parsed, hm_rules, history=hm_history)
+                if hm_ranked:
+                    hm_winner = hm_ranked[0]
+                    beats[0]["display_text"] = hm_winner["spoken_hook"]
+                    beats[0]["spoken_text"] = _apply_pronunciation_map(hm_winner["spoken_hook"], phonetic_map)
+                    hook_pattern = hm_winner["archetype_id"] or hook_pattern
+                    hm_active = True
+                else:
+                    beats[0]["display_text"] = SAFE_FALLBACK_HOOK
+                    beats[0]["spoken_text"] = _apply_pronunciation_map(SAFE_FALLBACK_HOOK, phonetic_map)
+                    hook_pattern = "safe_fallback"
+                    hm_active = True
             if len(beats) >= 3:
                 ok_hook, hook_reason = _validate_short_script(
                     beats,
                     series_title=title,
                     hook_pattern=hook_pattern,
                     recent_hook_patterns=recent_hook_patterns,
+                    hook_master_active=hm_active,
                 )
-                if not ok_hook and ("hook must be under 10 words" in hook_reason or "closer must be under 15 words" in hook_reason):
+                if not hm_active and not ok_hook and ("hook must be under 10 words" in hook_reason or "closer must be under 15 words" in hook_reason):
                     _auto_trim_short_hook(beats, max_words=9)
                     ok_hook, hook_reason = _validate_short_script(
                         beats,
                         series_title=title,
                         hook_pattern=hook_pattern,
                         recent_hook_patterns=recent_hook_patterns,
+                        hook_master_active=hm_active,
                     )
                 if not ok_hook:
                     print(f"[Script] Rejected '{title}' hook/CTA validation: {hook_reason}")
                     if not allow_fallback:
                         return None
                     beats = []
-            if len(beats) >= 3:
+            if len(beats) >= 3 and not hm_active:
                 b0_txt = str(beats[0].get("display_text") or "").strip()
                 th_txt = str(data.get("thumbnail_hook") or "").strip()
                 b0_words = [w for w in b0_txt.split() if w]
@@ -1004,11 +1041,31 @@ Return ONLY valid JSON:
                 yt_title = str(data.get("youtube_title") or "").strip()
                 if yt_title and "#shorts" not in yt_title.lower():
                     yt_title = f"{yt_title[:52].rstrip()} #Shorts"
-                unified_q = str(beats[0].get("display_text") or "").strip()
-                hook_upper = unified_q.upper()
-                return {
+                if hm_winner:
+                    unified_q = str(hm_winner["screen_text"]).strip().upper()
+                    hook_upper = unified_q
+                elif hm_active:
+                    unified_q = SAFE_FALLBACK_HOOK.upper()
+                    hook_upper = unified_q
+                else:
+                    unified_q = str(beats[0].get("display_text") or "").strip()
+                    hook_upper = unified_q.upper()
+                hook_cands = (
+                    [
+                        {
+                            "text": c["spoken_hook"],
+                            "pattern": c["archetype_id"],
+                            "screen_text": c["screen_text"],
+                            "score": c["score"],
+                        }
+                        for c in hm_ranked
+                    ]
+                    if hm_ranked
+                    else (data.get("hook_candidates") or [])
+                )
+                out_script: dict[str, Any] = {
                     "title": title,
-                    "hook_candidates": data.get("hook_candidates") or [],
+                    "hook_candidates": hook_cands,
                     "question_candidates": data.get("question_candidates") or [],
                     "selected_hook_index": data.get("selected_hook_index", 0),
                     "selected_question_index": data.get("selected_question_index", 0),
@@ -1028,6 +1085,15 @@ Return ONLY valid JSON:
                     "phonetic_map": phonetic_map,
                     "beats": beats,
                 }
+                if hm_active:
+                    out_script["hook_master_category"] = hm_category
+                    out_script["hook_master_ranked"] = hm_ranked
+                    out_script["hook_master_winner"] = hm_winner
+                    if hm_ranked:
+                        out_script["hook_judge"] = {
+                            "rounds": hook_master.build_hook_judge_rounds(hm_ranked),
+                        }
+                return out_script
 
     if not allow_fallback:
         return None
@@ -1309,8 +1375,14 @@ def resolve_hook_question_fact_check(script_meta: dict[str, Any], fc_res: dict[s
         if beats:
             beats[0]["display_text"] = new_hook
             beats[0]["spoken_text"] = _apply_pronunciation_map(new_hook, phonetic_map)
-        script_meta["thumbnail_hook"] = new_hook
-        script_meta["hook_banner"] = new_hook.upper()
+        if chosen_h.get("screen_text"):
+            screen_up = str(chosen_h["screen_text"]).strip().upper()
+            script_meta["thumbnail_hook"] = screen_up
+            script_meta["hook_banner"] = screen_up
+            script_meta["hook_master_winner"] = chosen_h
+        else:
+            script_meta["thumbnail_hook"] = new_hook
+            script_meta["hook_banner"] = new_hook.upper()
         if chosen_h.get("pattern"):
             script_meta["hook_pattern"] = chosen_h["pattern"]
         changed.append(f"hook->{'next_verified' if verified_hooks else 'safe_plain'}:{new_hook!r}")
@@ -1477,11 +1549,25 @@ def judge_and_select_hooks_questions(
 ) -> dict[str, Any]:
     """Judge 3 hooks & 3 questions in a separate call; verify all in 1 batch call per round; retry once if <8."""
     beats = script_meta.get("beats") or []
-    hooks = _prefilter_hook_candidates(script_meta.get("hook_candidates") or [], title)
-    if not hooks and beats:
-        hooks = _prefilter_hook_candidates([{"text": beats[0].get("display_text", ""), "pattern": script_meta.get("hook_pattern") or "conflict"}], title)
-    if not hooks and beats:
-        hooks = [{"text": strip_stage_tags(str(beats[0].get("display_text") or "")), "pattern": str(script_meta.get("hook_pattern") or "conflict")}]
+    hm_ranked = script_meta.get("hook_master_ranked") or []
+    if hm_ranked:
+        hooks = [
+            {
+                "text": str(c.get("spoken_hook") or "").strip(),
+                "pattern": str(c.get("archetype_id") or "hook_master").strip(),
+                "screen_text": str(c.get("screen_text") or "").strip(),
+                "source_line": str(c.get("source_line") or "").strip(),
+                "hm_score": int(c.get("score") or 0),
+            }
+            for c in hm_ranked
+            if str(c.get("spoken_hook") or "").strip()
+        ]
+    else:
+        hooks = _prefilter_hook_candidates(script_meta.get("hook_candidates") or [], title)
+        if not hooks and beats:
+            hooks = _prefilter_hook_candidates([{"text": beats[0].get("display_text", ""), "pattern": script_meta.get("hook_pattern") or "conflict"}], title)
+        if not hooks and beats:
+            hooks = [{"text": strip_stage_tags(str(beats[0].get("display_text") or "")), "pattern": str(script_meta.get("hook_pattern") or "conflict")}]
 
     raw_q_cands = list(script_meta.get("question_candidates") or [])
     if not raw_q_cands and len(beats) >= 5 and beats[4].get("display_text"):
@@ -1524,7 +1610,7 @@ def judge_and_select_hooks_questions(
         for item in (jres.get("hooks") or []):
             idx = int(item.get("index", -1))
             if 0 <= idx < len(cur_hooks):
-                src_line = str(item.get("source_line") or "").strip()
+                src_line = str(item.get("source_line") or cur_hooks[idx].get("source_line") or "").strip()
                 raw_valid = bool(item.get("valid", True))
                 matched = raw_valid and _source_line_matches_sources(src_line, source_data)
                 reason = str(item.get("reason") or "")
@@ -1532,6 +1618,8 @@ def judge_and_select_hooks_questions(
                     reason = (reason + " (missing/unmatched source_line)").strip()
                 elif matched:
                     to_verify.append({"id": f"h_{idx}", "claim": cur_hooks[idx]["text"], "source_line": src_line, "is_question": False})
+                    if cur_hooks[idx].get("screen_text"):
+                        to_verify.append({"id": f"hs_{idx}", "claim": cur_hooks[idx]["screen_text"], "source_line": src_line, "is_question": False})
                 hook_candidates_meta.append((idx, matched, src_line, reason, int(item.get("score") or 0)))
 
         q_candidates_meta: list[tuple[int, bool, str, str, int]] = []
@@ -1555,6 +1643,10 @@ def judge_and_select_hooks_questions(
             valid = matched
             if valid:
                 ok_v, v_reason = batch_verified.get(f"h_{idx}", (False, "missing verification"))
+                if ok_v and cur_hooks[idx].get("screen_text"):
+                    ok_sc, sc_reason = batch_verified.get(f"hs_{idx}", (False, "missing screen_text verification"))
+                    if not ok_sc:
+                        ok_v, v_reason = False, f"screen_text unsupported: {sc_reason}"
                 if not ok_v:
                     valid = False
                     reason = (reason + f" (unsupported by source_line: {v_reason})").strip()
@@ -1567,6 +1659,8 @@ def judge_and_select_hooks_questions(
                 "reason": reason,
                 "source_line": src_line if valid else "",
             }
+            if cur_hooks[idx].get("screen_text"):
+                rec["screen_text"] = cur_hooks[idx]["screen_text"]
             h_scores.append(rec)
             if valid and sc > best_hook["score"]:
                 best_hook = rec
@@ -1612,12 +1706,24 @@ def judge_and_select_hooks_questions(
         f"rounds={len(rounds_log)}, passed>={min_score}={passed}"
     )
 
+    if hm_ranked and not any(r.get("hooks") for r in rounds_log):
+        rounds_log = hook_master.build_hook_judge_rounds(hm_ranked)
+
     phonetic_map = script_meta.get("phonetic_map") or {}
     if best_hook["text"] and beats:
         beats[0]["display_text"] = best_hook["text"]
         beats[0]["spoken_text"] = _apply_pronunciation_map(best_hook["text"], phonetic_map)
-        script_meta["thumbnail_hook"] = best_hook["text"]
-        script_meta["hook_banner"] = best_hook["text"].upper()
+        if best_hook.get("screen_text") or hm_ranked:
+            sc_txt = str(best_hook.get("screen_text") or (hm_ranked[0].get("screen_text") if hm_ranked else "") or "").strip()
+            if sc_txt:
+                script_meta["thumbnail_hook"] = sc_txt.upper()
+                script_meta["hook_banner"] = sc_txt.upper()
+            else:
+                script_meta["thumbnail_hook"] = best_hook["text"]
+                script_meta["hook_banner"] = best_hook["text"].upper()
+        else:
+            script_meta["thumbnail_hook"] = best_hook["text"]
+            script_meta["hook_banner"] = best_hook["text"].upper()
         script_meta["hook_pattern"] = best_hook.get("pattern") or script_meta.get("hook_pattern") or "conflict"
     if best_question["text"] and len(beats) >= 5:
         beats[4]["display_text"] = best_question["text"]
