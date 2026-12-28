@@ -7,7 +7,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "A",
-        "sent_at_ist": "2026-12-26T13:06:11.479935+05:30"
+        "sent_at_ist": "2026-12-27T09:01:47.735692+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -15,7 +15,7 @@
         "category": "jp_anime",
         "message_id": null,
         "title": "B",
-        "sent_at_ist": "2026-12-26T13:06:11.480362+05:30"
+        "sent_at_ist": "2026-12-27T09:01:47.735947+05:30"
       },
       {
         "date_ist": "2026-12-24",
@@ -23,158 +23,166 @@
         "category": "cn_donghua",
         "message_id": null,
         "title": "C",
-        "sent_at_ist": "2026-12-26T13:06:11.484550+05:30"
+        "sent_at_ist": "2026-12-27T09:01:47.736144+05:30"
       }
     ],
-    "2026-12-26": [
+    "2026-12-27": [
       {
-        "date_ist": "2026-12-26",
-        "anilist_id": 30013,
+        "date_ist": "2026-12-27",
+        "anilist_id": 85486,
         "category": "jp_anime",
-        "message_id": 248,
-        "title": "One Piece",
-        "sent_at_ist": "2026-12-26T13:06:18.602041+05:30"
+        "message_id": 255,
+        "title": "My Hero Academia",
+        "sent_at_ist": "2026-12-27T09:01:53.736229+05:30"
       },
       {
-        "date_ist": "2026-12-26",
-        "anilist_id": 101517,
+        "date_ist": "2026-12-27",
+        "anilist_id": 63327,
         "category": "jp_anime",
-        "message_id": 249,
-        "title": "Jujutsu Kaisen",
-        "sent_at_ist": "2026-12-26T13:06:19.918333+05:30"
+        "message_id": 256,
+        "title": "Tokyo Ghoul",
+        "sent_at_ist": "2026-12-27T09:01:56.077265+05:30"
       },
       {
-        "date_ist": "2026-12-26",
-        "anilist_id": 155244,
+        "date_ist": "2026-12-27",
+        "anilist_id": 134168,
         "category": "cn_donghua",
         "message_id": null,
-        "title": "Azure Legacy (Donghua)",
-        "sent_at_ist": "2026-12-26T13:11:08.109266+05:30"
+        "title": "Douluo Dalu Part 9 (Donghua)",
+        "sent_at_ist": "2026-12-27T09:06:51.586555+05:30"
       }
     ]
   },
-  "30013": "2026-12-26",
-  "101517": "2026-12-26",
-  "53390": "2026-12-26",
+  "85486": "2026-12-27",
+  "63327": "2026-12-27",
+  "74347": "2026-12-27",
   "_shorts_posts": {
-    "2026-12-26": [
+    "2026-12-27": [
       {
-        "id": 178083,
-        "anilist_id": 178083,
+        "id": 216167,
+        "anilist_id": 216167,
+        "format": "MOVIE",
+        "canonical_titles": [
+          "pok mon wild card",
+          "pok ca eiga"
+        ],
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Pokémon: Wild Card",
+        "genres": "Action, Adventure",
+        "score": 80,
+        "synopsis": "Pokémon: Wild Card tells the exciting story of a Pokémon TCG player and his partner Mimikyu.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=216167&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts",
+        "reel_file": "reels/jp_anime_216167_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_216167_20261227.mp4",
+        "cover_file": "reels/jp_anime_216167_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_216167_20261227_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": true,
+        "youtube_id": "Qcoh-zXhOqc"
+      },
+      {
+        "id": 172192,
+        "anilist_id": 172192,
         "format": "TV",
         "canonical_titles": [
-          "tokyo revengers war of the three titans arc",
-          "tokyo revengers santen sensou hen",
-          "tokyo revengers sequel",
-          "tokyo revengers wojna trzech tytan w"
+          "a returner s magic should be special",
+          "kikansha no mahou wa tokubetsu desu",
+          "gwihwanjaui mabeobeun",
+          "teukbyeolhaeya hamnida",
+          "2"
         ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
         "category": "jp_anime",
         "countryOfOrigin": "JP",
-        "title": "Tokyo Revengers: War of the Three Titans Arc",
-        "genres": "Action, Drama, Romance",
-        "score": 78,
-        "synopsis": "Sequel to Tokyo Revengers: Tenjiku-hen .",
+        "title": "A Returner's Magic Should Be Special Season 2",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 70,
+        "synopsis": "In a land dominated by the formidable Shadow Worlds, most of humanity has been destroyed.",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=178083&utm_source=social&utm_medium=daily_jp_anime",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=172192&utm_source=social&utm_medium=daily_jp_anime",
         "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_178083_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_178083_20261226.mp4",
-        "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
-      },
-      {
-        "id": 212888,
-        "anilist_id": 212888,
-        "format": "ONA",
-        "canonical_titles": [
-          "overgeared",
-          "tempal item no chikara",
-          "temppal"
-        ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
-        "category": "jp_anime",
-        "countryOfOrigin": "JP",
-        "title": "Overgeared",
-        "genres": "Action, Adventure, Comedy",
-        "score": 80,
-        "synopsis": "Sin Yeong-U (a.k.a. Grid), an unlucky man in life and a low-level player in the popular VR game “Satisfy,” finds a powerful item that earns him a rare...",
-        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
-        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=212888&utm_source=social&utm_medium=daily_jp_anime",
-        "hashtags": "#anime #manga #komavelt #shorts",
-        "reel_file": "reels/jp_anime_212888_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_212888_20261226.mp4",
+        "reel_file": "reels/jp_anime_172192_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_172192_20261227.mp4",
+        "cover_file": "reels/jp_anime_172192_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_172192_20261227_cover.jpg",
         "telegram": false,
         "instagram": true,
-        "instagram_id": "18130019302721326",
+        "instagram_id": "18224651416360805",
         "youtube": true,
-        "youtube_id": "0FzokpQw15c"
+        "youtube_id": "N5NH_X4xkoA"
       },
       {
-        "id": 155244,
-        "anilist_id": 155244,
+        "id": 134168,
+        "anilist_id": 134168,
         "format": "ONA",
         "canonical_titles": [
-          "cang yuan tu",
-          "azure legacy",
-          "the demon hunter"
+          "douluo dalu shan yu yu lai",
+          "douluo dalu",
+          "soul land"
         ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
         "category": "cn_donghua",
         "countryOfOrigin": "CN",
-        "title": "Azure Legacy",
-        "genres": "Action, Fantasy",
-        "score": 77,
-        "synopsis": "Meng Chuan witnessed his mother killed before his eyes, so he trained very hard hoping to one day avenge her death.",
+        "title": "Douluo Dalu Part 9",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 79,
+        "synopsis": "The ninth part of Douluo Dalu. Note: Episodes 157 to 169.",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
         "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
         "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_155244_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_155244_20261226.mp4",
+        "reel_file": "reels/donghua_134168_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227.mp4",
+        "cover_file": "reels/donghua_134168_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227_cover.jpg",
         "telegram": true,
         "instagram": true,
-        "instagram_id": "18112736651339605",
+        "instagram_id": "18125285864076255",
         "youtube": true,
-        "youtube_id": "jcq2uWrM8F4"
+        "youtube_id": "oKW118-0SDE"
       }
     ]
   },
-  "178083": "2026-12-26",
   "_recent_bgm": [
     "bgm18.mp3",
-    "bgm23.mp3"
+    "bgm17.mp3"
   ],
-  "212888": "2026-12-26",
+  "216167": "2026-12-27",
+  "172192": "2026-12-27",
   "_donghua_posts": {
-    "2026-12-26": [
+    "2026-12-27": [
       {
-        "id": 155244,
-        "anilist_id": 155244,
+        "id": 134168,
+        "anilist_id": 134168,
         "format": "ONA",
         "canonical_titles": [
-          "cang yuan tu",
-          "azure legacy",
-          "the demon hunter"
+          "douluo dalu shan yu yu lai",
+          "douluo dalu",
+          "soul land"
         ],
-        "date": "2026-12-26",
-        "date_ist": "2026-12-26",
+        "date": "2026-12-27",
+        "date_ist": "2026-12-27",
         "category": "cn_donghua",
         "countryOfOrigin": "CN",
-        "title": "Azure Legacy",
-        "genres": "Action, Fantasy",
-        "score": 77,
-        "synopsis": "Meng Chuan witnessed his mother killed before his eyes, so he trained very hard hoping to one day avenge her death.",
+        "title": "Douluo Dalu Part 9",
+        "genres": "Action, Adventure, Fantasy",
+        "score": 79,
+        "synopsis": "The ninth part of Douluo Dalu. Note: Episodes 157 to 169.",
         "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
         "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
         "hashtags": "#donghua #manhua #anime #komavelt #shorts",
-        "reel_file": "reels/donghua_155244_20261226.mp4",
-        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_155244_20261226.mp4",
+        "reel_file": "reels/donghua_134168_20261227.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227.mp4",
+        "cover_file": "reels/donghua_134168_20261227_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_134168_20261227_cover.jpg",
         "telegram": true,
         "instagram": false,
         "instagram_id": "",
@@ -183,5 +191,5 @@
       }
     ]
   },
-  "155244": "2026-12-26"
+  "134168": "2026-12-27"
 }
