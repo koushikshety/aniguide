@@ -212,11 +212,16 @@ def _generate_donghua_reel(item, reel_path, history=None, cover_path=None):
             print(f"[Donghua] Skipping '{title}': reel generation/fact-check failed.")
             return None
         script_meta = (reel_res or {}).get("script") or {}
-        hook_line = str(
-            ((script_meta.get("beats") or [{}])[0] or {}).get("display_text")
-            or script_meta.get("thumbnail_hook")
-            or ""
-        ).strip()
+        beat0_txt = str(((script_meta.get("beats") or [{}])[0] or {}).get("display_text") or "").strip()
+        is_backup_hook = (
+            str(script_meta.get("hook_pattern") or "").strip().lower() == "safe_fallback"
+            or beat0_txt.lower() == "should this be on your watchlist?"
+        )
+        hook_line = (
+            "WORTH WATCHING?"
+            if is_backup_hook
+            else str(script_meta.get("thumbnail_hook") or beat0_txt or "WORTH WATCHING?").strip()
+        )
         if cover_path and hook_line:
             _, cov_ok, _ = build_noir_hype_with_fallback(
                 cover,
@@ -347,7 +352,9 @@ def update_daily_donghua(post_to_telegram_fn=None):
             break
 
     candidate_pool = []
+    thin_fallback = []
     target_pool_size = max(cn_quota * 4, 8)
+    import hook_master
     for offset in range(10):
         if len(candidate_pool) >= target_pool_size:
             break
@@ -374,9 +381,17 @@ def update_daily_donghua(post_to_telegram_fn=None):
                 continue
             if mid and mid not in seen_cn and not is_recently_posted(mid, history, media=m, lock=lock):
                 seen_cn.add(mid)
+                raw_desc = sanitize_text(m.get("description") or "")
+                if hook_master.is_synopsis_too_thin(raw_desc):
+                    t_dbg = (m.get("title") or {}).get("english") or (m.get("title") or {}).get("romaji") or mid
+                    print(f"[Donghua] Skipping '{t_dbg}' (id={mid}): synopsis too thin")
+                    thin_fallback.append(m)
+                    continue
                 candidate_pool.append(m)
                 if len(candidate_pool) >= target_pool_size:
                     break
+    if not candidate_pool and thin_fallback:
+        candidate_pool = thin_fallback[:target_pool_size]
 
     try:
         from short_voice_engine import select_series_with_gemini

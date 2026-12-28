@@ -1003,6 +1003,7 @@ Return ONLY valid JSON:
                     history=hm_history,
                     allowed_archetypes=hm_allowed_archetypes,
                     synopsis=synopsis,
+                    title=title,
                 )
                 if hm_ranked:
                     hm_winner = hm_ranked[0]
@@ -1616,6 +1617,7 @@ Return ONLY JSON:
                 history=history,
                 allowed_archetypes=allowed,
                 synopsis=eff_synopsis,
+                title=title,
             )
             h = [
                 {
@@ -1767,6 +1769,12 @@ def judge_and_select_hooks_questions(
                 if not ok_v:
                     valid = False
                     reason = (reason + f" (unsupported by source_line: {v_reason})").strip()
+            if not valid:
+                print(
+                    f"[HookJudge] Rejected hook candidate #{idx + 1} for '{title}' "
+                    f"(round {attempt}, pattern={cur_hooks[idx].get('pattern')!r}, "
+                    f"hook={cur_hooks[idx]['text']!r}): {reason or 'rejected'}"
+                )
             sc = raw_sc if valid else 0
             rec = {
                 "text": cur_hooks[idx]["text"],
@@ -1790,6 +1798,12 @@ def judge_and_select_hooks_questions(
                 if not ok_v:
                     valid = False
                     reason = (reason + f" (unsupported by source_line: {v_reason})").strip()
+            if not valid:
+                print(
+                    f"[HookJudge] Rejected hook candidate #{idx + 1} for '{title}' "
+                    f"(round {attempt}, pattern={cur_hooks[idx].get('pattern')!r}, "
+                    f"hook={cur_hooks[idx]['text']!r}): {reason or 'rejected'}"
+                )
             sc = raw_sc if valid else 0
             rec = {
                 "text": cur_questions[idx],
@@ -1832,6 +1846,8 @@ def judge_and_select_hooks_questions(
             "reason": "backup_hook",
             "source_line": "",
         }
+    elif str(best_hook.get("text") or "").strip().lower() == SAFE_FALLBACK_HOOK.lower():
+        best_hook["screen_text"] = SAFE_FALLBACK_SCREEN_TEXT
 
     if hm_ranked and not any(r.get("hooks") for r in rounds_log):
         rounds_log = hook_master.build_hook_judge_rounds(hm_ranked)

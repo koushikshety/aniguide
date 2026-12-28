@@ -412,7 +412,10 @@ def build_blocked_lock(history):
         try:
             with open(sibling_av, "r", encoding="utf-8") as f:
                 av_hist = json.load(f)
-        except Exception:
+            av_entries = len(av_hist.get("daily_runs") or []) if isinstance(av_hist, dict) else 0
+            print(f"[DupLock] Autovideo history read OK (local sibling): entries={av_entries}")
+        except Exception as err:
+            print(f"[DupLock] Warning: local sibling Autovideo history read failed: {err}")
             av_hist = None
     if av_hist is None:
         av_token = (
@@ -433,13 +436,18 @@ def build_blocked_lock(history):
             )
             if av_resp.status_code == 200:
                 av_hist = av_resp.json()
+                av_entries = len(av_hist.get("daily_runs") or []) if isinstance(av_hist, dict) else 0
+                print(
+                    f"[DupLock] Autovideo history read OK: HTTP {av_resp.status_code}, "
+                    f"entries={av_entries} (token_set={bool(av_token)})."
+                )
             else:
                 print(
                     f"[DupLock] Warning: could not read private Autovideo history "
-                    f"(HTTP {av_resp.status_code}; token_set={bool(av_token)})."
+                    f"(HTTP {av_resp.status_code}, entries=0; token_set={bool(av_token)})."
                 )
         except Exception as err:
-            print(f"[DupLock] Warning: Autovideo history fetch failed: {err}")
+            print(f"[DupLock] Warning: Autovideo history fetch failed (entries=0; token_set={bool(av_token)}): {err}")
             av_hist = None
     if isinstance(av_hist, dict):
         for run in av_hist.get("daily_runs") or []:
@@ -668,18 +676,30 @@ def _resolve_brand_asset(filename):
     return None
 
 
-def _fit_font_lines(draw, text, font_path, start_size, min_size, max_width, max_lines=2):
+def _fit_font_lines(
+    draw,
+    text,
+    font_path,
+    start_size,
+    min_size,
+    max_width,
+    max_lines=2,
+    stroke_width=6,
+    uppercase=True,
+):
     """Wrap text into <=max_lines and shrink font size until every line fits max_width."""
-    clean = " ".join(str(text or "").strip().split()).upper()
+    clean = " ".join(str(text or "").strip().split())
+    if uppercase:
+        clean = clean.upper()
     if not clean:
         return ImageFont.load_default(), []
-    for sz in range(start_size, min_size - 1, -4):
-        font = ImageFont.truetype(font_path, sz) if os.path.exists(font_path) else ImageFont.load_default()
+
+    def _wrap_for_font(font_obj):
         words = clean.split(" ")
         lines, cur = [], ""
         for w in words:
             cand = f"{cur} {w}".strip()
-            bbox = draw.textbbox((0, 0), cand, font=font, stroke_width=6)
+            bbox = draw.textbbox((0, 0), cand, font=font_obj, stroke_width=stroke_width)
             if bbox[2] - bbox[0] <= max_width or not cur:
                 cur = cand
             else:
@@ -687,14 +707,30 @@ def _fit_font_lines(draw, text, font_path, start_size, min_size, max_width, max_
                 cur = w
         if cur:
             lines.append(cur)
+        return lines
+
+    for sz in range(start_size, min_size - 1, -2):
+        font = ImageFont.truetype(font_path, sz) if (font_path and os.path.exists(font_path)) else ImageFont.load_default()
+        lines = _wrap_for_font(font)
         if len(lines) <= max_lines and all(
-            (draw.textbbox((0, 0), ln, font=font, stroke_width=6)[2] - draw.textbbox((0, 0), ln, font=font, stroke_width=6)[0]) <= max_width
+            (draw.textbbox((0, 0), ln, font=font, stroke_width=stroke_width)[2] - draw.textbbox((0, 0), ln, font=font, stroke_width=stroke_width)[0]) <= max_width
             for ln in lines
         ):
             return font, lines
-    font = ImageFont.truetype(font_path, min_size) if os.path.exists(font_path) else ImageFont.load_default()
-    lines = textwrap.wrap(clean, width=18)[:max_lines]
-    return font, lines
+
+    # Fallback: shrink further if needed and allow one extra line rather than truncating words.
+    for sz in range(max(14, min_size - 2), 13, -2):
+        font = ImageFont.truetype(font_path, sz) if (font_path and os.path.exists(font_path)) else ImageFont.load_default()
+        lines = _wrap_for_font(font)
+        if len(lines) <= max_lines + 1 and all(
+            (draw.textbbox((0, 0), ln, font=font, stroke_width=stroke_width)[2] - draw.textbbox((0, 0), ln, font=font, stroke_width=stroke_width)[0]) <= max_width
+            for ln in lines
+        ):
+            return font, lines
+
+    font = ImageFont.truetype(font_path, min_size) if (font_path and os.path.exists(font_path)) else ImageFont.load_default()
+    lines = _wrap_for_font(font)
+    return font, lines[:max_lines + 1]
 
 
 NOIR_HYPE_SERIES_LABELS = (
@@ -1124,7 +1160,17 @@ def build_noir_hype_cover(
         t_font_p, ok_cjk_t = _resolve_font_for_text(title_str, bold=True)
         if not ok_cjk_t:
             unreadable_cjk = True
-        t_font, t_lines = _fit_font_lines(tdraw, title_str, t_font_p, start_size=40, min_size=24, max_width=max_title_w, max_lines=2)
+        t_font, t_lines = _fit_font_lines(
+            tdraw,
+            title_str,
+            t_font_p,
+            start_size=40,
+            min_size=22,
+            max_width=max_title_w,
+            max_lines=3,
+            stroke_width=4,
+            uppercase=True,
+        )
         for ln in t_lines:
             bb = tdraw.textbbox((0, 0), ln, font=t_font, stroke_width=4)
             if (bb[2] - bb[0]) > max_title_w:
@@ -1322,13 +1368,17 @@ def build_reel_info_cards(
     def _draw_lower_safe_bar(draw, heading, body_text):
         # Safe lower-left zone: x=70..900, y=1325..1505 (clear of captions y~1100..1280, YT buttons x>=920, YT title y>=1580)
         draw.rounded_rectangle([70, 1325, 900, 1505], radius=22, fill=(14, 18, 30, 215), outline=accent, width=3)
-        h_font = load_font(28, bold=True)
-        b_font = load_font(30, bold=True)
-        draw.text((100, 1348), heading[:38], font=h_font, fill=(255, 213, 79, 255))
-        fitted_body = _fit_complete_sentences(body_text, max_chars=74)
-        wrapped = textwrap.wrap(fitted_body, width=38)[:2]
-        for li, line in enumerate(wrapped):
-            draw.text((100, 1396 + li * 42), line, font=b_font, fill=(240, 244, 252, 255))
+        h_font_p, _ = _resolve_font_for_text(heading, bold=True)
+        h_font, h_lines = _fit_font_lines(
+            draw, heading, h_font_p, start_size=28, min_size=20, max_width=775, max_lines=1, stroke_width=0, uppercase=False
+        )
+        draw.text((100, 1348), h_lines[0] if h_lines else heading[:38], font=h_font, fill=(255, 213, 79, 255))
+        b_font_p, _ = _resolve_font_for_text(body_text, bold=True)
+        b_font, wrapped = _fit_font_lines(
+            draw, body_text, b_font_p, start_size=30, min_size=20, max_width=775, max_lines=2, stroke_width=0, uppercase=False
+        )
+        for li, line in enumerate(wrapped[:2]):
+            draw.text((100, 1396 + li * 40), line, font=b_font, fill=(240, 244, 252, 255))
 
     # 1. Distinct official visual cards (banner / character portraits / Jikan pictures — skipping duplicate cover)
     for vis in (extra_visuals or [])[1:4]:
@@ -1408,10 +1458,34 @@ def build_reel_info_cards(
     canvas = _base_canvas(cover)
     draw = ImageDraw.Draw(canvas)
     draw.rounded_rectangle([80, 390, 1000, 990], radius=28, fill=(32, 18, 34, 195), outline=(245, 180, 0, 255), width=3)
+    max_card_w = 830
     score_big = f"★ {eff_score}% ON ANILIST" if eff_score else f"{media_label} • {fmt}" + (f" ({year})" if year else "")
-    draw.text((125, 445), score_big, font=load_font(44, bold=True), fill=(255, 213, 79, 255))
-    draw.text((125, 550), title[:26], font=load_font(48, bold=True), fill=(255, 255, 255, 255))
-    draw.text((125, 660), f"{genres or media_label}"[:34], font=load_font(34, bold=True), fill=(186, 230, 253, 255))
+    sc_font_p, _ = _resolve_font_for_text(score_big, bold=True)
+    sc_font, sc_lines = _fit_font_lines(
+        draw, score_big, sc_font_p, start_size=44, min_size=26, max_width=max_card_w, max_lines=1, stroke_width=0, uppercase=False
+    )
+    draw.text((125, 445), sc_lines[0] if sc_lines else score_big, font=sc_font, fill=(255, 213, 79, 255))
+
+    t_font_p, _ = _resolve_font_for_text(title, bold=True)
+    t_font, t_lines = _fit_font_lines(
+        draw, title, t_font_p, start_size=48, min_size=24, max_width=max_card_w, max_lines=3, stroke_width=0, uppercase=False
+    )
+    y_title = 540
+    for ln in t_lines:
+        bb = draw.textbbox((0, 0), ln, font=t_font)
+        draw.text((125, y_title), ln, font=t_font, fill=(255, 255, 255, 255))
+        y_title += (bb[3] - bb[1]) + 14
+
+    genre_txt = f"{genres or media_label}"
+    g_font_p, _ = _resolve_font_for_text(genre_txt, bold=True)
+    g_font, g_lines = _fit_font_lines(
+        draw, genre_txt, g_font_p, start_size=34, min_size=22, max_width=max_card_w, max_lines=2, stroke_width=0, uppercase=False
+    )
+    y_genre = max(660, y_title + 16)
+    for ln in g_lines:
+        bb = draw.textbbox((0, 0), ln, font=g_font)
+        draw.text((125, y_genre), ln, font=g_font, fill=(186, 230, 253, 255))
+        y_genre += (bb[3] - bb[1]) + 10
     out_p = os.path.join(out_dir, f"{prefix}_info_{card_idx}.jpg")
     canvas.convert("RGB").save(out_p, "JPEG", quality=90)
     out_paths.append(out_p)
@@ -1524,24 +1598,29 @@ def build_graphic(cover, title, genres, score, W, H, out_path, media_label="MANG
         draw_pill(draw, W, cy + target_h - 24, score_label, score_font, (245, 180, 0, 255), (15, 15, 20, 255), pad_x=24, pad_y=10)
 
     if not is_reel:
-        title_font = load_font(46, bold=True)
-        wrapped = textwrap.wrap(title, width=24)
-        lines = wrapped[:2]
-        if len(wrapped) > 2:
-            lines[1] = lines[1][:21].rstrip() + "..."
-        y_text = cy + target_h + 52
+        t_font_p, _ = _resolve_font_for_text(title, bold=True)
+        title_font, lines = _fit_font_lines(
+            draw, title, t_font_p, start_size=46, min_size=26, max_width=W - 100, max_lines=3, stroke_width=0, uppercase=False
+        )
+        y_text = cy + target_h + 44
         for line in lines:
             tb = draw.textbbox((0, 0), line, font=title_font)
             draw.text(((W - (tb[2] - tb[0])) // 2, y_text), line, font=title_font, fill=(255, 255, 255, 255))
-            y_text += 56
+            y_text += (tb[3] - tb[1]) + 12
 
-        sub_font = load_font(26, bold=False)
         if media_label == "DONGHUA":
             sub_text = f"{genres}  |  Watch Order & Guide" if genres else "Canon Watch Order & Guide"
         else:
             sub_text = f"{genres}  |  Watch Order & Box Sets" if genres else "Canon Watch Order & Box Sets"
-        sb = draw.textbbox((0, 0), sub_text, font=sub_font)
-        draw.text(((W - (sb[2] - sb[0])) // 2, y_text + 12), sub_text, font=sub_font, fill=(200, 210, 225, 255))
+        s_font_p, _ = _resolve_font_for_text(sub_text, bold=False)
+        sub_font, sub_lines = _fit_font_lines(
+            draw, sub_text, s_font_p, start_size=26, min_size=18, max_width=W - 100, max_lines=2, stroke_width=0, uppercase=False
+        )
+        y_sub = y_text + 8
+        for s_ln in sub_lines:
+            sb = draw.textbbox((0, 0), s_ln, font=sub_font)
+            draw.text(((W - (sb[2] - sb[0])) // 2, y_sub), s_ln, font=sub_font, fill=(200, 210, 225, 255))
+            y_sub += (sb[3] - sb[1]) + 6
 
         brand_font = load_font(28, bold=True)
         brand_text = "WATCH ORDER & MANGA  •  LINK IN BIO"
@@ -1880,16 +1959,20 @@ def create_reel_video(
             )
         if series_header:
             sh_clean = series_header.replace("\n", " ").replace("\r", " ").strip()
-            sh_font_size = 32 if len(sh_clean) <= 34 else (26 if len(sh_clean) <= 46 else 22)
-            with open(sh_txt, "w", encoding="utf-8") as f:
-                f.write(sh_clean)
-            esc_sh = sh_txt.replace("\\", "/").replace(":", "\\:")
+            sh_lines = textwrap.wrap(sh_clean, width=32)[:2] if len(sh_clean) > 32 else [sh_clean]
+            max_sh_len = max((len(x) for x in sh_lines), default=0)
+            sh_font_size = 32 if max_sh_len <= 28 else (26 if max_sh_len <= 38 else 22)
             sh_enable = f"gte(t,{cover_hold + 2.8:.2f})" if hook_banner else f"gte(t,{cover_hold:.2f})"
-            v_filters.append(
-                f"drawtext={font_opt}textfile='{esc_sh}':expansion=none:"
-                f"fontsize={sh_font_size}:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
-                f"x=(w-text_w)/2:y=200:enable='{sh_enable}'"
-            )
+            for li, sh_ln in enumerate(sh_lines):
+                sh_ln_path = sh_txt if li == 0 else os.path.join(base_dir, f"tmp_{stem}_sh_{li}.txt")
+                with open(sh_ln_path, "w", encoding="utf-8") as f:
+                    f.write(sh_ln.strip())
+                esc_sh = sh_ln_path.replace("\\", "/").replace(":", "\\:")
+                v_filters.append(
+                    f"drawtext={font_opt}textfile='{esc_sh}':expansion=none:"
+                    f"fontsize={sh_font_size}:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
+                    f"x=(w-text_w)/2:y={200 + li * (sh_font_size + 8)}:enable='{sh_enable}'"
+                )
         end_screen_cta = str(script_meta.get("end_screen_cta") or "").replace("\n", " ").replace("\r", " ").strip()
         if end_screen_cta and total_dur > 2.2:
             es_lines = textwrap.wrap(end_screen_cta[:52], width=24)[:2]
@@ -2790,7 +2873,10 @@ def fetch_new_releasing_movies(
             continue
         if int(item.get("popularity") or 0) < min_pop:
             continue
-        if not item.get("description"):
+        raw_desc = sanitize_text(item.get("description") or "")
+        import hook_master
+        if not raw_desc or hook_master.is_synopsis_too_thin(raw_desc):
+            print(f"[AniList:Movie] Skipping id={mid}: synopsis too thin")
             continue
         cand_norms = set(extract_canonical_titles(item))
         if b_norms and (cand_norms & b_norms):
@@ -2836,7 +2922,9 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
             break
 
     candidate_pool = []
+    thin_fallback = []
     target_pool_size = max(count * 4, 8)
+    import hook_master
     for sort_by, start_page in sources:
         for offset in range(6):
             if len(candidate_pool) >= target_pool_size:
@@ -2867,11 +2955,19 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
                     continue
                 if mid and mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
                     seen.add(mid)
+                    raw_desc = sanitize_text(item.get("description") or "")
+                    if hook_master.is_synopsis_too_thin(raw_desc):
+                        t_dbg = (item.get("title") or {}).get("english") or (item.get("title") or {}).get("romaji") or mid
+                        print(f"[JP-Shorts] Skipping '{t_dbg}' (id={mid}): synopsis too thin")
+                        thin_fallback.append(item)
+                        continue
                     candidate_pool.append(item)
                     if len(candidate_pool) >= target_pool_size:
                         break
         if len(candidate_pool) >= target_pool_size:
             break
+    if not candidate_pool and thin_fallback:
+        candidate_pool = thin_fallback[:target_pool_size]
 
     try:
         from short_voice_engine import select_series_with_gemini
@@ -3063,11 +3159,16 @@ def prepare_daily_jp_anime_shorts(history):
                     reel_ok = True
                     script_meta = (reel_res or {}).get("script") or {}
                     fc_meta = (reel_res or {}).get("fact_check") or {}
-                    hook_line = str(
-                        ((script_meta.get("beats") or [{}])[0] or {}).get("display_text")
-                        or script_meta.get("thumbnail_hook")
-                        or ""
-                    ).strip()
+                    beat0_txt = str(((script_meta.get("beats") or [{}])[0] or {}).get("display_text") or "").strip()
+                    is_backup_hook = (
+                        str(script_meta.get("hook_pattern") or "").strip().lower() == "safe_fallback"
+                        or beat0_txt.lower() == "should this be on your watchlist?"
+                    )
+                    hook_line = (
+                        "WORTH WATCHING?"
+                        if is_backup_hook
+                        else str(script_meta.get("thumbnail_hook") or beat0_txt or "WORTH WATCHING?").strip()
+                    )
                     if hook_line:
                         _, cover_ok, _ = build_noir_hype_with_fallback(
                             cover,

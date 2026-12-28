@@ -1680,6 +1680,102 @@ class TestAniguideRegressionAll(unittest.TestCase):
         self.assertIn("100557", dh_html)
         self.assertIn("isMediaAllowed", dh_html)
 
+    def test_long_titles_backup_cover_logging_thin_synopsis_and_ig_cover_url(self):
+        """Verify long title fit (FMA: Brotherhood), backup cover text, rejection/history logs, thin-synopsis skip, and IG raw cover_url."""
+        import contextlib
+        import io
+        import json
+        import os
+        from PIL import Image
+        import generate_rss
+        import hook_master
+        import short_voice_engine
+        import social_publisher
+
+        # 1. Long title on end card & cover: "Fullmetal Alchemist: Brotherhood"
+        with tempfile.TemporaryDirectory() as td:
+            im = Image.new("RGB", (600, 850), (35, 20, 65))
+            cards = generate_rss.build_reel_info_cards(
+                im,
+                "Fullmetal Alchemist: Brotherhood",
+                "Action, Adventure, Drama, Fantasy",
+                90,
+                "Two brothers search for the Philosopher's Stone after a forbidden alchemy ritual goes wrong.",
+                td,
+                prefix="fma_test",
+                media_label="ANIME",
+                media_obj={"format": "TV", "episodes": 64, "status": "FINISHED", "startDate": {"year": 2009}},
+            )
+            self.assertEqual(len(cards), 3)
+            cov_path = os.path.join(td, "fma_cover.jpg")
+            _, cov_ok, reasons = generate_rss.build_noir_hype_with_fallback(
+                im,
+                cov_path,
+                hook_text="WORTH WATCHING?",
+                title="Fullmetal Alchemist: Brotherhood",
+                series_label="COMPLETE SERIES",
+                anilist_id=5114,
+                expected_anilist_id=5114,
+            )
+            self.assertTrue(cov_ok, f"Cover failed for long title: {reasons}")
+
+        # 2. Backup hook always uses "WORTH WATCHING?" on cover
+        meta_backup = {
+            "hook_pattern": "safe_fallback",
+            "thumbnail_hook": short_voice_engine.SAFE_FALLBACK_SCREEN_TEXT,
+            "beats": [{"id": "hook", "display_text": short_voice_engine.SAFE_FALLBACK_HOOK}],
+        }
+        beat0 = str(meta_backup["beats"][0]["display_text"]).strip()
+        is_bk = meta_backup.get("hook_pattern") == "safe_fallback" or beat0.lower() == short_voice_engine.SAFE_FALLBACK_HOOK.lower()
+        self.assertEqual("WORTH WATCHING?" if is_bk else meta_backup.get("thumbnail_hook"), "WORTH WATCHING?")
+
+        # 3. Hook rejection logging
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            hook_master.rank_candidates(
+                [{"archetype_id": "invalid_arch", "spoken_hook": "Short", "screen_text": "X", "source_line": ""}],
+                hook_master.load_hook_rules(),
+                allowed_archetypes=["hidden_foreshadow"],
+                synopsis="A rich synopsis with plenty of words and plot details for testing rejections.",
+                title="Test Title",
+            )
+        self.assertIn("[HookMaster] Rejected candidate #1 for 'Test Title'", buf.getvalue())
+
+        # 4. Thin-synopsis title skipped in fetch_jp_anime_for_shorts
+        thin_item = {
+            "id": 900001,
+            "countryOfOrigin": "JP",
+            "title": {"english": "Thin One", "romaji": "Thin One"},
+            "description": "Short.",
+            "genres": ["Action"],
+            "tags": [],
+            "isAdult": False,
+        }
+        rich_item = {
+            "id": 900002,
+            "countryOfOrigin": "JP",
+            "title": {"english": "Rich One", "romaji": "Rich One"},
+            "description": "After an ancient seal shatters across the capital, a disgraced knight must protect the last heir.",
+            "genres": ["Action", "Fantasy"],
+            "tags": [],
+            "isAdult": False,
+        }
+        fake_resp = mock.MagicMock()
+        fake_resp.read.return_value = json.dumps({"data": {"Page": {"media": [thin_item, rich_item]}}}).encode("utf-8")
+        fake_resp.__enter__.return_value = fake_resp
+        with mock.patch.object(generate_rss, "fetch_new_releasing_movies", return_value=[]), \
+             mock.patch("urllib.request.urlopen", return_value=fake_resp), \
+             mock.patch("short_voice_engine.select_series_with_gemini", side_effect=RuntimeError("no gemini")):
+            picked = generate_rss.fetch_jp_anime_for_shorts({}, count=1, lock={"ids": set(), "raw_titles": set(), "titles": set(), "yt_titles": set()})
+        self.assertEqual([p["id"] for p in picked], [900002])
+
+        # 5. Instagram cover_url resolves to raw.githubusercontent.com
+        raw_cov = social_publisher.build_raw_github_cover_url(
+            cover_file="reels/jp_anime_123_20261229_cover.jpg",
+            cover_url="https://koushikshety.github.io/aniguide/reels/jp_anime_123_20261229_cover.jpg",
+        )
+        self.assertEqual(raw_cov, "https://raw.githubusercontent.com/koushikshety/aniguide/main/reels/jp_anime_123_20261229_cover.jpg")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

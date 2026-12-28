@@ -499,6 +499,18 @@ def build_raw_github_video_url(reel_file="", reel_url=""):
     return f"{RAW_GITHUB_REELS_BASE}{raw_name}"
 
 
+def build_raw_github_cover_url(cover_file="", cover_url=""):
+    """Build the immediate raw.githubusercontent.com HTTPS URL for a pushed reel cover image."""
+    raw_name = ""
+    if cover_file:
+        raw_name = os.path.basename(str(cover_file).strip())
+    elif cover_url:
+        raw_name = os.path.basename(str(cover_url).split("?", 1)[0].strip())
+    if not raw_name:
+        return ""
+    return f"{RAW_GITHUB_REELS_BASE}{raw_name}"
+
+
 def _format_meta_error(resp):
     """Format full Meta Graph API error JSON/subcode for diagnostics."""
     try:
@@ -568,17 +580,39 @@ def upload_to_instagram(video_url, item):
         "share_to_feed": "true",
         "access_token": token,
     }
-    cover_url = (item.get("cover_url") or "").strip()
+    cover_url = (
+        build_raw_github_cover_url(item.get("cover_file", ""), item.get("cover_url", ""))
+        or (item.get("cover_url") or "").strip()
+    )
     use_cover = False
     if cover_url.startswith("https://"):
-        try:
-            hc = requests.head(cover_url, timeout=10, allow_redirects=True)
-            if hc.status_code == 200:
-                use_cover = True
+        last_cov_status = None
+        last_cov_err = None
+        for cov_attempt in range(1, 5):
+            try:
+                hc = requests.head(cover_url, timeout=10, allow_redirects=True)
+                if hc.status_code == 405:
+                    hc = requests.get(
+                        cover_url,
+                        headers={"Range": "bytes=0-1023"},
+                        timeout=10,
+                        allow_redirects=True,
+                        stream=True,
+                    )
+                ctype = (hc.headers.get("Content-Type") or "").lower()
+                if hc.status_code == 200 and "text/html" not in ctype:
+                    use_cover = True
+                    break
+                last_cov_status = hc.status_code
+            except Exception as cov_err:
+                last_cov_err = cov_err
+            if cov_attempt < 4:
+                time.sleep(3)
+        if not use_cover:
+            if last_cov_err is not None:
+                print(f"[Instagram] Warning: cover_url check failed ({last_cov_err}); falling back to thumb_offset=0.")
             else:
-                print(f"[Instagram] Warning: cover_url returned HTTP {hc.status_code}; falling back to thumb_offset=0.")
-        except Exception as cov_err:
-            print(f"[Instagram] Warning: cover_url check failed ({cov_err}); falling back to thumb_offset=0.")
+                print(f"[Instagram] Warning: cover_url returned HTTP {last_cov_status}; falling back to thumb_offset=0.")
     if use_cover:
         container_payload["cover_url"] = cover_url
     else:

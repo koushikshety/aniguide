@@ -435,13 +435,16 @@ def rank_candidates(
     history: list[dict[str, Any]] | None = None,
     allowed_archetypes: list[str] | set[str] | tuple[str, ...] | None = None,
     synopsis: str | None = None,
+    title: str = "",
 ) -> list[dict[str, Any]]:
     """Filter via validate_candidate and rank survivors descending by score_candidate."""
+    title_tag = f" for {title!r}" if title else ""
     if synopsis is not None and is_synopsis_too_thin(synopsis):
+        print(f"[HookMaster] Rejected all {len(candidates or [])} hook candidates{title_tag}: synopsis too thin")
         return []
     survivors: list[dict[str, Any]] = []
-    for cand in candidates or []:
-        ok, _ = validate_candidate(
+    for idx, cand in enumerate(candidates or []):
+        ok, reasons = validate_candidate(
             cand,
             rules,
             history=history,
@@ -449,6 +452,11 @@ def rank_candidates(
             synopsis=synopsis,
         )
         if not ok:
+            print(
+                f"[HookMaster] Rejected candidate #{idx + 1}{title_tag} "
+                f"(archetype={cand.get('archetype_id')!r}, hook={cand.get('spoken_hook')!r}): "
+                f"{'; '.join(reasons)}"
+            )
             continue
         rec = dict(cand)
         rec["valid"] = True
