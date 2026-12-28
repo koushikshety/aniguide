@@ -155,8 +155,8 @@ class TestAniguideRegressionAll(unittest.TestCase):
             days_since_release=days_aug,
         )
         self.assertEqual(past_script["series_badge"], "2026 CN MOVIE")
-        self.assertNotIn("in theaters", past_script["beats"][-1]["display_text"].lower())
-        self.assertIn("masterpiece", past_script["beats"][-1]["display_text"].lower())
+        self.assertNotIn("in theaters", past_script["end_screen_cta"].lower())
+        self.assertIn("masterpiece", past_script["end_screen_cta"].lower())
 
         upcoming_script = short_voice_engine._fallback_script(
             "Future Film",
@@ -169,19 +169,24 @@ class TestAniguideRegressionAll(unittest.TestCase):
             is_upcoming=True,
             days_since_release=-81,
         )
-        self.assertIn("in theaters", upcoming_script["beats"][-1]["display_text"].lower())
+        self.assertIn("in theaters", upcoming_script["end_screen_cta"].lower())
 
     def test_r8_telegram_ist_cap_and_yt_ig_idempotency(self) -> None:
-        """R8: Telegram IST cap (2 JP + 1 CN = 3) and per-platform YT/IG idempotency."""
+        """R8: 3/day Shorts quota (aniguide 1 JP + 1 CN, Autovideo 1) and per-platform YT/IG/TG idempotency."""
+        self.assertEqual(generate_rss.SHORTS_DAILY_QUOTA, {"jp_anime": 1, "cn_donghua": 1})
+        self.assertEqual(social_publisher.SHORTS_DAILY_QUOTA, {"jp_anime": 1, "cn_donghua": 1})
         hist: dict = {}
         day = "2026-12-24"
-        self.assertTrue(generate_rss.can_post_to_telegram(hist, category="jp_anime", date_ist=day, item_id=1))
-        generate_rss.record_telegram_post(hist, category="jp_anime", date_ist=day, item_id=1, title="A")
-        generate_rss.record_telegram_post(hist, category="jp_anime", date_ist=day, item_id=2, title="B")
-        self.assertFalse(generate_rss.can_post_to_telegram(hist, category="jp_anime", date_ist=day, item_id=3))
-        self.assertTrue(generate_rss.can_post_to_telegram(hist, category="cn_donghua", date_ist=day, item_id=4))
-        generate_rss.record_telegram_post(hist, category="cn_donghua", date_ist=day, item_id=4, title="C")
-        self.assertFalse(generate_rss.can_post_to_telegram(hist, category="cn_donghua", date_ist=day, item_id=5))
+        with mock.patch.object(generate_rss, "save_history"):
+            self.assertTrue(generate_rss.can_post_to_telegram(hist, category="jp_anime", date_ist=day, item_id=1))
+            generate_rss.record_telegram_post(hist, category="jp_anime", date_ist=day, item_id=1, title="A")
+            # Re-run on same item_id must not send twice
+            self.assertFalse(generate_rss.can_post_to_telegram(hist, category="jp_anime", date_ist=day, item_id=1))
+            generate_rss.record_telegram_post(hist, category="cn_donghua", date_ist=day, item_id=2, title="B")
+            self.assertTrue(generate_rss.can_post_to_telegram(hist, category="jp_anime", date_ist=day, item_id=3))
+            generate_rss.record_telegram_post(hist, category="jp_anime", date_ist=day, item_id=3, title="C")
+            # 4th post on same IST day blocked by total limit 3
+            self.assertFalse(generate_rss.can_post_to_telegram(hist, category="jp_anime", date_ist=day, item_id=4))
 
         # Per-platform idempotency: if youtube is done but instagram is not, only instagram uploads
         with tempfile.TemporaryDirectory() as td:
@@ -272,6 +277,7 @@ class TestAniguideRegressionAll(unittest.TestCase):
                 Path(mp4_path).write_bytes(b"0" * (600 * 1024))
                 self.assertTrue(kwargs.get("cover_frame_path"))
                 self.assertTrue(Path(kwargs["cover_frame_path"]).exists())
+                return {"mp4_path": mp4_path, "script": {}, "fact_check": {"pass": True, "checked": True}}
 
             hist: dict = {}
             with (
@@ -281,6 +287,7 @@ class TestAniguideRegressionAll(unittest.TestCase):
                 mock.patch.object(generate_rss, "save_history"),
                 mock.patch.object(generate_rss.urllib.request, "urlopen", side_effect=lambda *a, **kw: _FakeResp(fake_jpg_bytes)),
                 mock.patch.object(generate_rss, "create_reel_video", side_effect=_fake_create_reel),
+                mock.patch.object(social_publisher, "verify_reel_visuals", return_value=True),
             ):
                 queued = generate_rss.prepare_daily_jp_anime_shorts(hist)
             self.assertEqual(len(queued), 1)
@@ -295,6 +302,9 @@ class TestAniguideRegressionAll(unittest.TestCase):
             fake_insert_req = mock.MagicMock()
             fake_insert_req.next_chunk.return_value = (None, {"id": "yt_cov_123"})
             fake_yt.videos.return_value.insert.return_value = fake_insert_req
+            fake_yt.videos.return_value.list.return_value.execute.return_value = {
+                "items": [{"processingDetails": {"processingStatus": "succeeded"}, "status": {"uploadStatus": "processed"}}]
+            }
             fake_yt.thumbnails.return_value.set.return_value.execute.side_effect = RuntimeError("403 forbidden")
 
             fake_google_creds = mock.MagicMock()
@@ -322,6 +332,695 @@ class TestAniguideRegressionAll(unittest.TestCase):
                 )
             self.assertEqual(vid, "yt_cov_123")
             fake_yt.thumbnails.return_value.set.assert_called_once()
+
+    def test_gemini_fact_check_takes_optional_and_fail_closed_vision_qa(self) -> None:
+        """Verify takes.json optionality, unverified 'I watched'/'I read' rejection, and fail-closed VisionQA."""
+        # 1. takes.json missing -> returns None cleanly
+        self.assertIsNone(short_voice_engine.load_user_take(title="Missing Series", takes_path="/tmp/nonexistent_takes.json"))
+
+        # 2. Unverified "I watched" rejected unless in user_take
+        bad_script = {
+            "title": "Test Show",
+            "verdict": "Watch it if you like action, skip it if you hate slow starts.",
+            "where_to_start": "Episode 1",
+            "beats": [{"display_text": "I watched this show and it is great."}],
+        }
+        fc_bad = short_voice_engine.fact_check_script(bad_script, "Title: Test Show", user_take=None)
+        self.assertFalse(fc_bad["pass"])
+        self.assertIn("I watched", fc_bad["reason"])
+
+        # 3. Missing Gemini key -> fact_check_script & verify_reel_visuals fail closed
+        valid_script = {
+            "title": "Test Show",
+            "verdict": "Watch it if you like action, skip it if you hate slow starts.",
+            "where_to_start": "Episode 1",
+            "beats": [{"display_text": "A lone swordsman enters a cursed city."}],
+        }
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "", "GEMINI_API_KEY_2": "", "GEMINI_API_KEYS": ""}, clear=False):
+            fc_nokey = short_voice_engine.fact_check_script(valid_script, "Title: Test Show")
+            self.assertFalse(fc_nokey["pass"])
+            self.assertFalse(fc_nokey["checked"])
+            self.assertFalse(social_publisher.verify_reel_visuals("/tmp/nonexistent.mp4", title="Test Show"))
+
+    def test_shorts_upgrade_requirements(self) -> None:
+        """Verify 3-5 word captions, no '...' titles, Watch Guide rule, movie fallback, AI & Amazon disclosures."""
+        # 2. Captions 3-5 words at a time & no '...' in titles
+        words = [{"w": f"w{i}", "s": i * 0.25, "e": (i + 1) * 0.25} for i in range(10)]
+        chunks = short_voice_engine.group_words_into_caption_chunks(words)
+        self.assertGreaterEqual(len(chunks), 2)
+        for ch in chunks:
+            self.assertGreaterEqual(len(ch["w"].split()), 2)
+            self.assertLessEqual(len(ch["w"].split()), 5)
+
+        long_title = "That Time I Got Reincarnated as a Slime Season 3 Part 2 Extended Edition"
+        yt_t = social_publisher.build_youtube_title(long_title, category="jp_anime", item={"title": long_title})
+        self.assertNotIn("...", yt_t)
+        self.assertLessEqual(len(yt_t), 60)
+
+        # 4 & 10. YT description has "Link on our channel page", Amazon disclosure, and NO Instagram handle
+        yt_d = social_publisher.build_youtube_description({"title": "Test", "category": "jp_anime"})
+        self.assertIn("Link on our channel page", yt_d)
+        self.assertIn("As an Amazon Associate I earn from qualifying purchases.", yt_d)
+        self.assertNotIn("instagram", yt_d.lower())
+        self.assertNotIn("link in bio", yt_d.lower())
+        self.assertNotIn("save this reel", yt_d.lower())
+
+        # 5. "Watch Guide" in title ONLY if video gives watch order or starting point
+        self.assertNotIn("Watch Guide", social_publisher.build_youtube_title("Frieren", category="jp_anime", item={"title": "Frieren"}))
+        self.assertIn(
+            "Watch Guide",
+            social_publisher.build_youtube_title("Fate", category="jp_anime", item={"title": "Fate", "where_to_start": "Fate/Zero Ep 1"}),
+        )
+
+        # 7. Movie fallback script includes natural verdict, where_to_start, and "Link on our channel page"
+        fb = short_voice_engine._fallback_script("Movie X", "Action", 82, "Synopsis.", "ANIME", is_movie=True)
+        self.assertTrue(len(fb["verdict"].strip()) >= 15)
+        self.assertTrue(fb["where_to_start"])
+        self.assertIn("Link on our channel page", " ".join(b["display_text"] for b in fb["beats"]))
+
+        # 9. status.containsSyntheticMedia=True & selfDeclaredMadeForKids=False
+        fake_yt = mock.MagicMock()
+        fake_req = mock.MagicMock()
+        fake_req.next_chunk.return_value = (None, {"id": "yt_ai_2"})
+        fake_yt.videos.return_value.insert.return_value = fake_req
+        fake_modules = {
+            "google.oauth2.credentials": mock.MagicMock(),
+            "googleapiclient": mock.MagicMock(),
+            "googleapiclient.discovery": mock.MagicMock(build=mock.MagicMock(return_value=fake_yt)),
+            "googleapiclient.http": mock.MagicMock(),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            mp4 = Path(td) / "v.mp4"
+            mp4.write_bytes(b"0" * 128)
+            with (
+                mock.patch.dict("os.environ", {"YT_CLIENT_ID": "c", "YT_CLIENT_SECRET": "s", "YT_REFRESH_TOKEN": "r"}, clear=False),
+                mock.patch.dict(sys.modules, fake_modules),
+            ):
+                social_publisher.upload_to_youtube(str(mp4), {"title": "Test", "category": "jp_anime"})
+        body = fake_yt.videos.return_value.insert.call_args.kwargs["body"]
+        self.assertTrue(body["status"]["containsSyntheticMedia"])
+        self.assertFalse(body["status"]["selfDeclaredMadeForKids"])
+
+    def test_sample_failure_fixes_captions_truncation_multicrop_and_qg(self):
+        """Regression for sample failures: no interleaved/blank captions, no CTA duplication, distinct multicrops, QG checks."""
+        import generate_rss
+        import quality_gate
+        import os
+        import short_voice_engine
+        from PIL import Image
+
+        # 1. enforce_non_overlapping_captions preserves sequential spoken order (never interleaves)
+        ordered = short_voice_engine.enforce_non_overlapping_captions([
+            {"w": "Zhou", "s": 19.5, "e": 19.7},
+            {"w": "Mingrui", "s": 0.5, "e": 0.9},
+            {"w": "awakens", "s": 1.0, "e": 1.4},
+        ])
+        self.assertEqual([w["w"] for w in ordered], ["Zhou", "Mingrui", "awakens"])
+        self.assertTrue(ordered[0]["e"] <= ordered[1]["s"] and ordered[1]["e"] <= ordered[2]["s"])
+
+        # 2. detect_tts_truncation does NOT re-synthesize CTA when cta_missing=False & finish_reason=STOP
+        beats = [
+            {"display_text": "Zhou Mingrui awakens as Klein Moretti in a Victorian world."},
+            {"display_text": "Watch it if you want mystery, skip it if you dislike slow burns."},
+            {"display_text": "Would you survive? Drop your pick! Link on our channel page."},
+        ]
+        recognized = [
+            ("Zhongming", 0.0, 0.5), ("Rui", 0.5, 0.9), ("awakens", 0.9, 1.5),
+            ("Would", 10.0, 10.3), ("you", 10.3, 10.5), ("survive", 10.5, 11.0),
+            ("Drop", 11.2, 11.4), ("your", 11.4, 11.6), ("pick", 11.6, 11.8),
+            ("Link", 12.0, 12.2), ("on", 12.2, 12.3), ("our", 12.3, 12.4),
+            ("channel", 12.4, 12.7), ("page", 12.7, 13.0),
+        ]
+        is_trunc, _ = short_voice_engine.detect_tts_truncation(beats, recognized, finish_reason="STOP")
+        self.assertFalse(is_trunc)
+
+        # 3. QualityGate rejects blank opening (>2.5s), large gap (>3.2s), and out-of-order captions
+        with tempfile.TemporaryDirectory() as td:
+            ass_p = Path(td) / "bad.ass"
+            ass_p.write_text(
+                "[Script Info]\nScriptType: v4.00+\n\n[Events]\n"
+                "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+                "Dialogue: 0,0:00:19.50,0:00:20.50,WordCap,,0,0,0,,Zhou Would Mingrui\n"
+                "Dialogue: 0,0:00:20.50,0:00:21.50,WordCap,,0,0,0,,channel page\n",
+                encoding="utf-8",
+            )
+            viols = quality_gate.validate_ass_captions(
+                ass_p,
+                clean_script_text="Zhou Mingrui awakens in a Victorian world. Link on our channel page.",
+                final_duration=23.0,
+            )
+            self.assertTrue(any("Blank opening" in v for v in viols))
+            self.assertTrue(any("out of order or incomplete" in v for v in viols))
+
+            # 4. generate_multicrop_cards produces visually distinct crops even from 1 poster
+            poster = Image.new("RGB", (460, 650))
+            for y in range(650):
+                for x in range(460):
+                    poster.putpixel((x, y), ((x * 255) // 460, (y * 255) // 650, ((x + y) * 127) // 1110))
+            cards = generate_rss.generate_multicrop_cards([poster, poster.resize((230, 325))], td, prefix="t", target_count=5)
+            self.assertEqual(len(cards), 5)
+            import hashlib
+            hashes = {hashlib.sha256(Path(c).read_bytes()).hexdigest() for c in cards}
+            self.assertEqual(len(hashes), 5)
+
+    def test_hook_validation_and_fallback_grounding(self) -> None:
+        """Hook & rewatch hardening: reject weak/textbook openers, auto-trim, and keep fallback fact-grounded."""
+        for bad_hook in (
+            "In 2024, this anime premiered to huge hype.",
+            "Test Series hides a brutal secret.",
+            "Studio Bones built a wild world.",
+            "Most viewers skip this series in the first minute.",
+            "Did you know this donghua has 24 episodes?",
+        ):
+            ok, _ = short_voice_engine._validate_short_script([
+                {"id": "hook", "display_text": bad_hook, "spoken_text": bad_hook},
+                {"id": "stakes", "display_text": "Stakes.", "spoken_text": "Stakes."},
+                {"id": "turn", "display_text": "Turn.", "spoken_text": "Turn."},
+            ], series_title="Test Series")
+            self.assertFalse(ok, f"Expected rejection for weak hook: {bad_hook!r}")
+
+        long_hook = " ".join(f"word{i}" for i in range(1, 15))
+        beats = [
+            {"id": "hook", "display_text": long_hook, "spoken_text": long_hook},
+            {"id": "stakes", "display_text": "Stakes.", "spoken_text": "Stakes."},
+            {"id": "turn", "display_text": "Turn.", "spoken_text": "Turn."},
+        ]
+        self.assertTrue(short_voice_engine._auto_trim_short_hook(beats, max_words=9))
+        ok_after, reason = short_voice_engine._validate_short_script(beats)
+        self.assertTrue(ok_after, reason)
+
+        fb = short_voice_engine._fallback_script("Test Series", "Action, Mystery", 84, "A locked tower hides a deadly pact.", "ANIME")
+        fb_hook = fb["beats"][0]["display_text"].lower()
+        self.assertNotIn("most viewers skip", fb_hook)
+        self.assertIn("84%", fb_hook)
+        self.assertEqual(fb["beats"][0]["display_text"], fb["thumbnail_hook"])
+        self.assertEqual(fb["hook_banner"], fb["thumbnail_hook"].upper())
+        self.assertLess(len(fb_hook.split()), 10)
+
+        ok_bad_cta, _ = short_voice_engine._validate_short_script([
+            {"id": "hook", "display_text": "One wrong step erases your name.", "spoken_text": "One wrong step erases your name."},
+            {"id": "stakes", "display_text": "Stakes.", "spoken_text": "Stakes."},
+            {"id": "turn", "display_text": "Turn.", "spoken_text": "Turn."},
+            {"id": "closer", "display_text": "Start with Episode 1.", "spoken_text": "Start with Episode 1."},
+            {"id": "cta", "display_text": "Like and subscribe for more anime.", "spoken_text": "Like and subscribe for more anime."},
+        ])
+        self.assertFalse(ok_bad_cta, "Expected rejection for banned CTA filler")
+
+        rss_src = (Path(__file__).resolve().parents[1] / "generate_rss.py").read_text(encoding="utf-8")
+        self.assertIn("max(1.04,1.18-0.14*on/", rss_src)
+        self.assertIn("cover_hold = 0.0", rss_src)
+
+    def test_user_requested_shorts_fixes(self) -> None:
+        """Verify editorial note stripping, unreleased hiding, 1 Episode singular, Complete Series, logo & CTA size."""
+        from PIL import Image
+
+        # 1. Remove "Note: ... subject to change" from all cards/synopses
+        raw_desc = "A detective wakes up in a locked city. Note: Release date and episode count are subject to change."
+        cleaned = generate_rss.clean_hook_sentence(raw_desc, max_chars=200)
+        self.assertNotIn("subject to change", cleaned.lower())
+        self.assertNotIn("note:", cleaned.lower())
+        self.assertIn("locked city", cleaned)
+
+        # 2. Unreleased titles show no rating or episode count; 1 episode uses singular "1 Episode"
+        self.assertTrue(generate_rss.is_unreleased_media({"status": "NOT_YET_RELEASED", "format": "TV"}))
+        self.assertEqual(generate_rss.sanitize_fact_badge(episodes=1), "1 EPISODE")
+        self.assertEqual(generate_rss.sanitize_fact_badge(episodes=12), "12 EPISODES")
+        self.assertEqual(generate_rss.sanitize_fact_badge(episodes=1, score=80, is_unreleased=True), "")
+
+        with tempfile.TemporaryDirectory() as td:
+            img = Image.new("RGB", (800, 1100), (30, 40, 80))
+            cards = generate_rss.build_reel_info_cards(
+                img,
+                "Fool Night",
+                "Drama, Sci-Fi",
+                80,
+                raw_desc,
+                td,
+                prefix="unrel",
+                media_label="ANIME",
+                media_obj={"status": "NOT_YET_RELEASED", "format": "TV", "episodes": 1},
+            )
+            self.assertGreaterEqual(len(cards), 3)
+
+        # 3. "Complete Series" only when finished ONA series (not 1-ep, not movie, not unreleased)
+        self.assertEqual(
+            generate_rss.derive_noir_hype_series_label("cn_donghua", fmt="ONA", status="FINISHED", episodes=13),
+            "COMPLETE SERIES",
+        )
+        self.assertNotEqual(
+            generate_rss.derive_noir_hype_series_label("cn_donghua", fmt="ONA", status="FINISHED", episodes=1),
+            "COMPLETE SERIES",
+        )
+        self.assertNotEqual(
+            generate_rss.derive_noir_hype_series_label("jp_anime", fmt="MOVIE", status="NOT_YET_RELEASED", episodes=1),
+            "COMPLETE SERIES",
+        )
+
+        # 4. Logo positioned above official title (y=56 vs y=200) and ending CTA font size >= 40
+        rss_src = (Path(__file__).resolve().parents[1] / "generate_rss.py").read_text(encoding="utf-8")
+        self.assertIn("overlay=W-w-44:56", rss_src)
+        self.assertIn("fontsize=44:fontcolor=0xFFFFFF", rss_src)
+
+    def test_borderline_duration_atempo_recovery(self) -> None:
+        """Borderline >22.0s WAVs (<=25s) are gently sped up via atempo and timestamps scaled."""
+        import subprocess
+        import os
+        import short_voice_engine
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "long.wav"
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", "23.2", "-c:a", "pcm_s16le", str(wav)],
+                check=True, capture_output=True,
+            )
+            words = [
+                {"w": "Hello", "s": 0.1, "e": 0.8},
+                {"w": "world", "s": 21.8, "e": 22.8},
+            ]
+            new_dur, scaled = short_voice_engine._fit_wav_to_max_duration(
+                wav, words, max_dur=21.0, max_limit=21.5, max_tempo=1.18, tail_pad=0.35
+            )
+            self.assertLessEqual(new_dur, 21.5)
+            self.assertLess(scaled[-1]["e"], words[-1]["e"])
+            self.assertLessEqual(scaled[-1]["e"], new_dur - 0.30)
+
+
+    def test_hook_question_judge_and_private_autovideo_token(self) -> None:
+        """Separate judge throws out 'theater or wait?', retries twice if <8, and private Autovideo fetch uses token."""
+        import json
+        import os
+        import short_voice_engine
+
+        q_ok = short_voice_engine._prefilter_question_candidates([
+            "Theater or wait?",
+            "In theaters or streaming?",
+            "Which character betrays the squad first?",
+        ])
+        self.assertEqual(q_ok, ["Which character betrays the squad first?"])
+
+        # False claim ('Dying at work just to pilot a warship?') with fabricated source_line must be rejected
+        sources_game = "Title: Evil Lord\nSynopsis: After dying from overwork, Liam wakes up inside a sci-fi game."
+        bad_script = {
+            "title": "Evil Lord",
+            "verdict": "Watch it if you like isekai, skip it if you hate OP leads.",
+            "where_to_start": "Episode 1",
+            "thumbnail_hook": "Dying to pilot a warship?",
+            "hook_banner": "DYING TO PILOT A WARSHIP?",
+            "question": "Would you wake up inside a sci-fi game?",
+            "hook_candidates": [
+                {"text": "Dying to pilot a warship?", "pattern": "contradiction"},
+                {"text": "Waking up inside a game?", "pattern": "status_mismatch"},
+            ],
+            "question_candidates": ["Would you wake up inside a sci-fi game?"],
+            "beats": [
+                {"id": "hook", "display_text": "Dying to pilot a warship?", "spoken_text": "Dying to pilot a warship?"},
+                {"id": "stakes", "display_text": "He died from overwork.", "spoken_text": "He died from overwork."},
+                {"id": "escalation", "display_text": "He wakes up inside a sci-fi game.", "spoken_text": "He wakes up inside a sci-fi game."},
+                {"id": "turn", "display_text": "Watch it if you like isekai.", "spoken_text": "Watch it if you like isekai."},
+                {"id": "cta", "display_text": "Would you wake up inside a sci-fi game?", "spoken_text": "Would you wake up inside a sci-fi game?"},
+            ],
+        }
+        def _fake_gemini_json(prompt, **kwargs):
+            if "ITEMS:" in prompt and "opinion_comment_question" in prompt:
+                items = json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])
+                res = []
+                for it in items:
+                    bad = "pilot a warship" in it["claim"].lower()
+                    res.append({"id": it["id"], "supported": not bad, "reason": "warship motive unsupported" if bad else "ok"})
+                return {"results": res}
+            if "HOOK CANDIDATES" in prompt:
+                return {
+                    "hooks": [
+                        {"index": 0, "valid": True, "source_line": "He died at work to pilot a warship.", "score": 9, "reason": "fabricated"},
+                        {"index": 1, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 8, "reason": "grounded"},
+                    ],
+                    "questions": [
+                        {"index": 0, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 8, "reason": "grounded"},
+                    ],
+                }
+            return {
+                "pass": True,
+                "reason": "ok",
+                "issues": [],
+                "hook_source_line": "He died at work to pilot a warship.",
+                "question_source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.",
+            }
+
+        with (
+            mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+            mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_gemini_json),
+        ):
+            fc_bad_hook = short_voice_engine.fact_check_script(bad_script, sources_game)
+            self.assertFalse(fc_bad_hook["pass"])
+            self.assertIn("source line", fc_bad_hook["reason"])
+            judged = short_voice_engine.judge_and_select_hooks_questions(bad_script, sources_game, title="Evil Lord")
+        self.assertEqual(judged["hook_judge"]["winner_hook"]["text"], "Waking up inside a game?")
+        self.assertEqual(
+            judged["hook_judge"]["winner_hook_source_line"],
+            "After dying from overwork, Liam wakes up inside a sci-fi game.",
+        )
+        self.assertEqual(
+            judged["hook_judge"]["winner_question_source_line"],
+            "After dying from overwork, Liam wakes up inside a sci-fi game.",
+        )
+
+        # Escalation check + retry twice (<8) + fallback path (never blocks even when judge returns empty)
+        esc_script = {
+            "hook_candidates": [
+                {"text": "Waking up in a game?", "pattern": "contradiction"},
+                {"text": "Trapped inside a sci-fi game?", "pattern": "hidden_rule"},
+                {"text": "Overworked to death for this?", "pattern": "fatal_cost"},
+            ],
+            "question_candidates": [
+                "Would you play this game?",
+                "Which faction would you join here?",
+                "Would you rule as hero or villain?",
+            ],
+            "beats": [
+                {"id": "hook", "display_text": "Waking up in a game?", "spoken_text": "Waking up in a game?"},
+                {"id": "stakes", "display_text": "Stakes.", "spoken_text": "Stakes."},
+                {"id": "escalation", "display_text": "Escalation.", "spoken_text": "Escalation."},
+                {"id": "turn", "display_text": "Turn.", "spoken_text": "Turn."},
+                {"id": "cta", "display_text": "Would you play this game?", "spoken_text": "Would you play this game?"},
+            ],
+        }
+        retry_calls = {"n": 0, "verify": 0}
+        def _fake_retry_and_escalate(prompt, **kwargs):
+            if "ITEMS:" in prompt and "opinion_comment_question" in prompt:
+                retry_calls["verify"] += 1
+                items = json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])
+                return {"results": [{"id": it["id"], "supported": True, "reason": "ok"} for it in items]}
+            if "HOOK CANDIDATES" in prompt:
+                retry_calls["n"] += 1
+                bump = 1 if retry_calls["n"] >= 2 else 0
+                return {
+                    "hooks": [
+                        {"index": 0, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 5, "reason": "ok"},
+                        {"index": 1, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 6, "reason": "better"},
+                        {"index": 2, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 6 + bump, "reason": "strongest"},
+                    ],
+                    "questions": [
+                        {"index": 0, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 5, "reason": "ok"},
+                        {"index": 1, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 6, "reason": "better"},
+                        {"index": 2, "valid": True, "source_line": "After dying from overwork, Liam wakes up inside a sci-fi game.", "score": 7, "reason": "invites opinion"},
+                    ],
+                }
+            return {
+                "hook_candidates": esc_script["hook_candidates"],
+                "question_candidates": esc_script["question_candidates"],
+            }
+
+        with (
+            mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+            mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_retry_and_escalate),
+        ):
+            retried = short_voice_engine.judge_and_select_hooks_questions(esc_script, sources_game, title="Evil Lord")
+        self.assertEqual(retry_calls["n"], 2)
+        self.assertEqual(retry_calls["verify"], 2)
+        self.assertFalse(retried["hook_judge"]["passed_threshold"])
+        self.assertEqual(retried["hook_judge"]["retries_used"], 1)
+        self.assertEqual(retried["hook_judge"]["winner_hook"]["score"], 7)
+        self.assertEqual(retried["hook_judge"]["winner_question"]["score"], 7)
+        self.assertTrue(retried["hook_judge"]["hooks_escalating"])
+        self.assertTrue(retried["hook_judge"]["questions_escalating"])
+
+        # Empty/failed judge fallback: uses first prefiltered candidate cleanly without blocking
+        with (
+            mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+            mock.patch.object(short_voice_engine, "_call_gemini_json", return_value={}),
+        ):
+            fb_judged = short_voice_engine.judge_and_select_hooks_questions(esc_script, sources_game, title="Evil Lord")
+        self.assertFalse(fb_judged["hook_judge"]["passed_threshold"])
+        self.assertEqual(fb_judged["hook_judge"]["winner_hook"]["text"], "Waking up in a game?")
+        self.assertEqual(fb_judged["hook_judge"]["winner_question"]["text"], "Would you play this game?")
+
+        # Verify AUTOVIDEO_HISTORY_TOKEN is sent as Bearer token when sibling Autovideo/history.json is absent
+        fake_resp = mock.MagicMock(status_code=200)
+        fake_resp.json.return_value = {
+            "daily_runs": [{"date_ist": "2026-12-27", "anilist_id": 777777, "title": "Private AV Pick"}]
+        }
+        with (
+            mock.patch.object(generate_rss.os.path, "exists", side_effect=lambda p: False if "Autovideo" in str(p) else True),
+            mock.patch.object(generate_rss, "fetch_youtube_recent_uploads", return_value=[]),
+            mock.patch("requests.get", return_value=fake_resp) as m_get,
+            mock.patch.dict(os.environ, {"AUTOVIDEO_HISTORY_TOKEN": "ghp_test_token_123"}),
+        ):
+            lock = generate_rss.build_blocked_lock({})
+        self.assertIn(777777, lock["ids"])
+        self.assertEqual(m_get.call_args.kwargs["headers"].get("Authorization"), "Bearer ghp_test_token_123")
+
+    def test_claim_verifier_escalation_retry_and_framed_cover(self) -> None:
+        """Verify separate claim-vs-source_line verifier, escalation retry, and pixel-level framed cover check."""
+        import json
+        from PIL import Image, ImageDraw
+        import short_voice_engine
+        import quality_gate
+
+        real_src = "After dying from overwork, Liam wakes up inside a sci-fi game."
+        sources_game = f"Title: Evil Lord\nSynopsis: {real_src}"
+        seen_prompts: list[str] = []
+        def _fake_verifier(prompt, **kwargs):
+            seen_prompts.append(prompt)
+            if "ITEMS:" in prompt and "opinion_comment_question" in prompt:
+                items = json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])
+                res = []
+                for it in items:
+                    bad = "pilot a warship" in it["claim"].lower()
+                    res.append({
+                        "id": it["id"],
+                        "supported": not bad,
+                        "reason": "source line does not mention piloting a warship" if bad else "supported",
+                    })
+                return {"results": res}
+            if "HOOK CANDIDATES" in prompt:
+                return {
+                    "hooks": [
+                        {"index": 0, "valid": True, "source_line": real_src, "score": 9, "reason": "strong"},
+                        {"index": 1, "valid": True, "source_line": real_src, "score": 7, "reason": "weaker"},
+                        {"index": 2, "valid": True, "source_line": real_src, "score": 6, "reason": "weakest"},
+                    ],
+                    "questions": [
+                        {"index": 0, "valid": True, "source_line": real_src, "score": 8, "reason": "ok"},
+                        {"index": 1, "valid": True, "source_line": real_src, "score": 8, "reason": "flat"},
+                        {"index": 2, "valid": True, "source_line": real_src, "score": 8, "reason": "flat"},
+                    ],
+                }
+            return {"pass": True, "reason": "ok", "issues": [], "hook_source_line": real_src, "question_source_line": real_src}
+
+        with (
+            mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+            mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_verifier),
+        ):
+            ok_v, reason_v = short_voice_engine.verify_claim_against_source_line(
+                "Dying at work just to pilot a warship?", real_src, sources_game
+            )
+            self.assertFalse(ok_v)
+            self.assertIn("warship", reason_v.lower())
+            # Item 3: Opinion question with grounded premise passes is_question=True check
+            ok_q, _ = short_voice_engine.verify_claim_against_source_line(
+                "Would you wake up inside a sci-fi game?", real_src, sources_game, is_question=True
+            )
+            self.assertTrue(ok_q)
+            self.assertTrue(any("opinion_comment_question" in p for p in seen_prompts))
+
+            # Item 2: Non-escalating scores >=8 do NOT trigger retry
+            non_esc_script = {
+                "hook_candidates": [
+                    {"text": "Waking up inside a game?", "pattern": "contradiction"},
+                    {"text": "Trapped in a sci-fi game?", "pattern": "hidden_rule"},
+                    {"text": "Overworked to death for this?", "pattern": "fatal_cost"},
+                ],
+                "question_candidates": [
+                    "Would you wake up inside a sci-fi game?",
+                    "Which faction would you join?",
+                    "Hero or villain here?",
+                ],
+                "beats": [
+                    {"id": "hook", "display_text": "Waking up inside a game?", "spoken_text": "Waking up inside a game?"},
+                    {"id": "stakes", "display_text": "Stakes.", "spoken_text": "Stakes."},
+                    {"id": "escalation", "display_text": "Escalation.", "spoken_text": "Escalation."},
+                    {"id": "turn", "display_text": "Turn.", "spoken_text": "Turn."},
+                    {"id": "cta", "display_text": "Would you wake up inside a sci-fi game?", "spoken_text": "Would you wake up inside a sci-fi game?"},
+                ],
+            }
+            seen_prompts.clear()
+            non_esc_out = short_voice_engine.judge_and_select_hooks_questions(non_esc_script, sources_game, title="Evil Lord")
+            self.assertEqual(non_esc_out["hook_judge"]["retries_used"], 0)
+            self.assertFalse(non_esc_out["hook_judge"]["hooks_escalating"])
+            self.assertEqual(sum(1 for p in seen_prompts if "HOOK CANDIDATES" in p), 1)
+            self.assertEqual(sum(1 for p in seen_prompts if "ITEMS:" in p), 1)
+
+            # Single outer attempt: generate_and_fact_check_script does NOT repeat hook judge on fact-check failure
+            outer_calls = {"script": 0, "judge": 0, "fc": 0}
+            def _fake_outer(prompt, **kwargs):
+                if "ITEMS:" in prompt:
+                    return {"results": [{"id": it["id"], "supported": True, "reason": "ok"} for it in json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])]}
+                if "HOOK CANDIDATES" in prompt:
+                    outer_calls["judge"] += 1
+                    return {
+                        "hooks": [{"index": 0, "valid": True, "source_line": real_src, "score": 9, "reason": "ok"}],
+                        "questions": [{"index": 0, "valid": True, "source_line": real_src, "score": 9, "reason": "ok"}],
+                    }
+                if "SCRIPT TO CHECK:" in prompt:
+                    outer_calls["fc"] += 1
+                    return {"pass": False, "reason": "forced fc fail", "issues": ["forced"]}
+                outer_calls["script"] += 1
+                return {
+                    "hook_candidates": non_esc_script["hook_candidates"],
+                    "question_candidates": non_esc_script["question_candidates"],
+                    "hook_pattern": "contradiction",
+                    "verdict": "Watch it if you like isekai, skip it if you hate OP leads.",
+                    "where_to_start": "Episode 1",
+                    "youtube_title": "Evil Lord #Shorts",
+                    "youtube_description": "Liam wakes up inside a sci-fi game.",
+                    "beats": non_esc_script["beats"],
+                }
+
+            with mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_outer):
+                res_sc, res_fc = short_voice_engine.generate_and_fact_check_script(
+                    "Evil Lord", "Sci-Fi", 80, real_src
+                )
+            self.assertIsNone(res_sc)
+            self.assertFalse(res_fc["pass"])
+            self.assertEqual(outer_calls["script"], 1)
+            self.assertEqual(outer_calls["judge"], 1)
+            self.assertEqual(outer_calls["fc"], 1)
+
+        # Framed cover image check inspects pixels even when cover_meta=None or has_frame=False
+        with tempfile.TemporaryDirectory() as td:
+            framed_path = Path(td) / "framed_cover.jpg"
+            im = Image.new("RGB", (1080, 1920), (14, 10, 26))
+            draw = ImageDraw.Draw(im)
+            draw.rectangle([90, 260, 990, 1140], fill=(140, 80, 180), outline=(255, 255, 255), width=4)
+            draw.rectangle([0, 1160, 1080, 1920], fill=(12, 10, 20))
+            draw.rectangle([80, 1220, 420, 1290], fill=(255, 230, 120))
+            im.save(framed_path, quality=95)
+            cov_v = quality_gate.validate_cover_image(
+                framed_path, cover_meta={"has_frame": False, "hook_text": "Who survives this?"}
+            )
+            self.assertTrue(any("inner card frame" in v for v in cov_v), cov_v)
+            cov_v_nometa = quality_gate.validate_cover_image(framed_path, cover_meta=None)
+            self.assertTrue(any("inner card frame" in v for v in cov_v_nometa), cov_v_nometa)
+
+    def test_hook_question_fact_check_recovery_and_workflow_guards(self) -> None:
+        """Hook/question-only FC failure recovers with 0 extra calls; script false claim blocks; workflow prevents overlap & uploads artifacts on post failure."""
+        import json
+        import yaml
+        import short_voice_engine
+
+        # 1. Workflow guards: no overlapping runs & artifact upload even when a post fails
+        wf_data = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-rss.yml").read_text(encoding="utf-8")) or {}
+        conc = wf_data.get("concurrency") or {}
+        self.assertEqual(conc.get("group"), "daily-rss-update")
+        self.assertIs(conc.get("cancel-in-progress"), False)
+
+        steps = ((wf_data.get("jobs") or {}).get("update-rss") or {}).get("steps") or []
+        pub_idx = next(i for i, s in enumerate(steps) if "social_publisher.py" in str(s.get("run") or ""))
+        art_idx, art_step = next(
+            (i, s) for i, s in enumerate(steps)
+            if str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        )
+        self.assertGreater(art_idx, pub_idx, "Artifact upload must run after social_publisher.py")
+        self.assertEqual(str(art_step.get("if") or "").strip(), "always()")
+        self.assertIn("reels", str((art_step.get("with") or {}).get("path") or ""))
+
+        # 2. Hook/question-only fact-check failure recovers without extra Gemini calls
+        real_src = "After dying from overwork, Liam wakes up inside a sci-fi game."
+        sources_game = f"Title: Evil Lord\nSynopsis: {real_src}"
+        base_beats = [
+            {"id": "hook", "display_text": "Dying to pilot a warship?", "spoken_text": "Dying to pilot a warship?"},
+            {"id": "stakes", "display_text": "Liam worked himself to exhaustion.", "spoken_text": "Liam worked himself to exhaustion."},
+            {"id": "escalation", "display_text": "He wakes up inside a sci-fi game.", "spoken_text": "He wakes up inside a sci-fi game."},
+            {"id": "turn", "display_text": "Watch it if you like isekai, skip it if you hate OP leads.", "spoken_text": "Watch it if you like isekai, skip it if you hate OP leads."},
+            {"id": "cta", "display_text": "Would you pilot a warship here?", "spoken_text": "Would you pilot a warship here?"},
+        ]
+
+        # 2a. Next verified hook & question used when available (0 extra calls)
+        call_counts = {"script": 0, "judge": 0, "verify": 0, "fc": 0}
+        def _fake_next_verified(prompt, **kwargs):
+            if "ITEMS:" in prompt:
+                call_counts["verify"] += 1
+                items = json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])
+                res = []
+                for it in items:
+                    bad = "warship" in it["claim"].lower()
+                    res.append({"id": it["id"], "supported": not bad, "reason": "bad" if bad else "ok"})
+                return {"results": res}
+            if "HOOK CANDIDATES" in prompt:
+                call_counts["judge"] += 1
+                return {
+                    "hooks": [
+                        {"index": 0, "valid": True, "source_line": real_src, "score": 9, "reason": "ok"},
+                        {"index": 1, "valid": True, "source_line": real_src, "score": 8, "reason": "ok"},
+                        {"index": 2, "valid": True, "source_line": real_src, "score": 8, "reason": "ok"},
+                    ],
+                    "questions": [
+                        {"index": 0, "valid": True, "source_line": real_src, "score": 9, "reason": "ok"},
+                        {"index": 1, "valid": True, "source_line": real_src, "score": 8, "reason": "ok"},
+                        {"index": 2, "valid": True, "source_line": real_src, "score": 8, "reason": "ok"},
+                    ],
+                }
+            if "SCRIPT TO CHECK:" in prompt:
+                call_counts["fc"] += 1
+                return {"pass": False, "script_pass": True, "hook_ok": False, "question_ok": False, "reason": "hook and question unsupported", "issues": []}
+            call_counts["script"] += 1
+            return {
+                "hook_candidates": [
+                    {"text": "Dying to pilot a warship?", "pattern": "fatal_cost"},
+                    {"text": "Waking up inside a game?", "pattern": "contradiction"},
+                    {"text": "Trapped inside a sci-fi game?", "pattern": "hidden_rule"},
+                ],
+                "question_candidates": [
+                    "Would you pilot a warship here?",
+                    "Would you wake up inside a sci-fi game?",
+                    "Hero or villain in this game?",
+                ],
+                "hook_pattern": "fatal_cost",
+                "verdict": "Watch it if you like isekai, skip it if you hate OP leads.",
+                "where_to_start": "Episode 1",
+                "youtube_title": "Evil Lord #Shorts",
+                "youtube_description": "Liam wakes up inside a sci-fi game.",
+                "beats": [dict(b) for b in base_beats],
+            }
+
+        with (
+            mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+            mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_next_verified),
+        ):
+            sc_out, fc_out = short_voice_engine.generate_and_fact_check_script("Evil Lord", "Sci-Fi", 80, real_src)
+        self.assertIsNotNone(sc_out)
+        self.assertTrue(fc_out["pass"])
+        self.assertEqual(call_counts, {"script": 1, "judge": 1, "verify": 1, "fc": 1})
+        self.assertEqual(sc_out["beats"][0]["display_text"], "Trapped inside a sci-fi game?")
+        self.assertEqual(sc_out["question"], "Hero or villain in this game?")
+
+        # 2b. Plain safe fallback when no other verified candidate exists (0 extra calls)
+        meta_plain = {
+            "title": "Evil Lord",
+            "verdict": "Watch it if you like isekai, skip it if you hate OP leads.",
+            "beats": [dict(b) for b in base_beats],
+            "hook_judge": {"rounds": []},
+        }
+        fc_plain_in = {"pass": False, "checked": True, "script_pass": True, "hook_ok": False, "question_ok": False, "reason": "hook/q failed"}
+        with mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=AssertionError("must not call Gemini")):
+            fc_plain_out = short_voice_engine.resolve_hook_question_fact_check(meta_plain, fc_plain_in)
+        self.assertTrue(fc_plain_out["pass"])
+        self.assertEqual(meta_plain["beats"][0]["display_text"], short_voice_engine.SAFE_FALLBACK_HOOK)
+        self.assertEqual(meta_plain["question"], short_voice_engine.SAFE_FALLBACK_QUESTION)
+
+        # 3. False claim in script body (script_pass=False) still blocks
+        def _fake_bad_script(prompt, **kwargs):
+            if "SCRIPT TO CHECK:" in prompt:
+                return {"pass": False, "script_pass": False, "hook_ok": True, "question_ok": True, "reason": "false claim in beat 2", "issues": ["false_claim"]}
+            return _fake_next_verified(prompt, **kwargs)
+
+        with (
+            mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+            mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_fake_bad_script),
+        ):
+            sc_blocked, fc_blocked = short_voice_engine.generate_and_fact_check_script("Evil Lord", "Sci-Fi", 80, real_src)
+        self.assertIsNone(sc_blocked)
+        self.assertFalse(fc_blocked["pass"])
 
 
 if __name__ == "__main__":

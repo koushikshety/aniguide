@@ -22,17 +22,20 @@ from generate_rss import (
     build_blocked_lock,
     build_fullbleed_cover,
     build_graphic,
-    build_reel_slide2,
+    build_noir_hype_with_fallback,
+    build_reel_info_cards,
     can_post_to_telegram,
     clean_hook_sentence,
     compute_days_since_release,
     create_reel_video,
+    derive_noir_hype_series_label,
     extract_canonical_titles,
     fetch_new_releasing_movies,
+    fetch_official_media_visuals,
     format_movie_release_date,
-    generate_multicrop_cards,
     is_queued_entry_blocked,
     is_recently_posted,
+    is_unreleased_media,
     is_upcoming_movie,
     load_history,
     pick_english_friendly_title,
@@ -54,8 +57,11 @@ query ($page: Int, $perPage: Int) {
   Page(page: $page, perPage: $perPage) {
     media(type: ANIME, countryOfOrigin: "CN", sort: POPULARITY_DESC, isAdult: false) {
       id
+      idMal
       format
       status
+      episodes
+      seasonYear
       popularity
       startDate { year month day }
       countryOfOrigin
@@ -66,6 +72,8 @@ query ($page: Int, $perPage: Int) {
       description(asHtml: false)
       coverImage { extraLarge large }
       bannerImage
+      studios(isMain: true) { nodes { name } }
+      characters(perPage: 6, sort: ROLE) { nodes { name { full } image { large } } }
     }
   }
 }
@@ -116,7 +124,8 @@ def _generate_donghua_reel(item, reel_path, history=None, cover_path=None):
     os.makedirs(REELS_DIR, exist_ok=True)
     title = sanitize_text(pick_english_friendly_title(item, fallback="Top Donghua"))
     genres = sanitize_text(", ".join((item.get("genres") or ["Action", "Fantasy"])[:3]))
-    score = item.get("averageScore") or 80
+    unreleased = is_unreleased_media(item)
+    score = None if unreleased else (item.get("averageScore") or 80)
     short_desc = clean_hook_sentence(item.get("description") or "", max_chars=155)
 
     tmp_s1 = os.path.join(REELS_DIR, f"tmp_donghua_{item['id']}_1.jpg")
@@ -136,24 +145,46 @@ def _generate_donghua_reel(item, reel_path, history=None, cover_path=None):
             return False
 
         cover = select_best_cover_image(pool_imgs, prefer_portrait=True) or pool_imgs[0]
+        series_lbl = derive_noir_hype_series_label(
+            category="cn_donghua",
+            fmt=item.get("format") or "ONA",
+            status=item.get("status") or "",
+            season_year=item.get("seasonYear") or (item.get("startDate") or {}).get("year"),
+            title=title,
+            episodes=item.get("episodes"),
+        )
         if cover_path and not cover_exists:
-            build_fullbleed_cover(cover, cover_path)
-            cover_exists = os.path.exists(cover_path) and os.path.getsize(cover_path) > 0
+            _, cover_exists, _ = build_noir_hype_with_fallback(
+                cover,
+                cover_path,
+                hook_text="Is this worth watching?",
+                title=title,
+                series_label=series_lbl,
+                anilist_id=item.get("id"),
+                expected_anilist_id=item.get("id"),
+            )
 
         if reel_exists:
             print(f"[Donghua] Reusing existing reel (generated missing cover): {reel_path}")
             return True
 
         build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="DONGHUA")
-        build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="DONGHUA")
-        extra_crop_paths = generate_multicrop_cards(
-            pool_imgs,
+        extra_visuals = fetch_official_media_visuals(item, pool_imgs=pool_imgs, max_extra=4)
+        info_cards = build_reel_info_cards(
+            cover,
+            title,
+            genres,
+            score,
+            short_desc,
             REELS_DIR,
             prefix=f"tmp_donghua_{item['id']}",
             media_label="DONGHUA",
-            target_count=5,
+            media_obj=item,
+            extra_visuals=extra_visuals,
         )
-        create_reel_video(
+        tmp_s2 = info_cards[0] if info_cards else tmp_s1
+        extra_crop_paths = info_cards[1:] if len(info_cards) > 1 else []
+        reel_res = create_reel_video(
             tmp_s1,
             tmp_s2,
             reel_path,
@@ -169,12 +200,52 @@ def _generate_donghua_reel(item, reel_path, history=None, cover_path=None):
             days_since_release=compute_days_since_release(item) if (item.get("format") == "MOVIE") else None,
             extra_slides=extra_crop_paths,
             cover_frame_path=cover_path if cover_exists else None,
+            item_id=item["id"],
+            source_meta=item,
+            require_verified=True,
         )
-        print(f"[Donghua] Generated reel: {reel_path}")
-        return True
+        if not reel_res or not os.path.exists(reel_path):
+            print(f"[Donghua] Skipping '{title}': reel generation/fact-check failed.")
+            return None
+        script_meta = (reel_res or {}).get("script") or {}
+        hook_line = str(
+            ((script_meta.get("beats") or [{}])[0] or {}).get("display_text")
+            or script_meta.get("thumbnail_hook")
+            or ""
+        ).strip()
+        if cover_path and hook_line:
+            _, cov_ok, _ = build_noir_hype_with_fallback(
+                cover,
+                cover_path,
+                hook_text=hook_line,
+                title=title,
+                series_label=series_lbl,
+                anilist_id=item.get("id"),
+                expected_anilist_id=item.get("id"),
+            )
+            if cov_ok:
+                from quality_gate import validate_cover_image
+                cov_v = validate_cover_image(
+                    cover_path,
+                    cover_meta={"has_frame": False, "hook_text": hook_line, "series_label": series_lbl},
+                )
+                if cov_v:
+                    print(f"[Donghua] Cover quality check warning for '{title}': {'; '.join(cov_v)}")
+        from social_publisher import verify_reel_visuals
+        vqa_ok = verify_reel_visuals(reel_path, title=title)
+        if not vqa_ok:
+            print(f"[Donghua] Vision QA failed for '{title}'; retrying once...")
+            vqa_ok = verify_reel_visuals(reel_path, title=title)
+        if not vqa_ok:
+            print(f"[Donghua] Vision QA failed/unchecked after retry for '{title}'; skipping video.")
+            if os.path.exists(reel_path):
+                os.remove(reel_path)
+            return None
+        print(f"[Donghua] Generated and verified reel: {reel_path}")
+        return reel_res
     except Exception as err:
         print(f"[Donghua] Reel generation error for {title}: {err}")
-        return False
+        return None
     finally:
         for tmp_f in [tmp_s1, tmp_s2, *extra_crop_paths]:
             if os.path.exists(tmp_f):
@@ -271,8 +342,10 @@ def update_daily_donghua(post_to_telegram_fn=None):
             print(f"[Donghua] {mode_tag}: {(m.get('title') or {}).get('english') or (m.get('title') or {}).get('romaji')} ({rel_str}, id={mid})")
             break
 
+    candidate_pool = []
+    target_pool_size = max(cn_quota * 4, 8)
     for offset in range(10):
-        if len(items) >= cn_quota:
+        if len(candidate_pool) >= target_pool_size:
             break
         page = start_page + offset
         payload = json.dumps({"query": DONGHUA_QUERY, "variables": {"page": page, "perPage": 10}}).encode("utf-8")
@@ -293,9 +366,32 @@ def update_daily_donghua(post_to_telegram_fn=None):
             mid = m.get("id")
             if mid and mid not in seen_cn and not is_recently_posted(mid, history, media=m, lock=lock):
                 seen_cn.add(mid)
-                items.append(m)
-                if len(items) >= cn_quota:
+                candidate_pool.append(m)
+                if len(candidate_pool) >= target_pool_size:
                     break
+
+    try:
+        from short_voice_engine import select_series_with_gemini
+        blocked_titles = list(lock.get("raw_titles") or [])
+        while len(items) < cn_quota and candidate_pool:
+            picked = select_series_with_gemini(
+                candidate_pool,
+                category="cn_donghua",
+                blocked_titles=blocked_titles,
+                today_ist=today_iso,
+            )
+            if picked and picked in candidate_pool:
+                items.append(picked)
+                candidate_pool.remove(picked)
+            else:
+                break
+    except Exception as err:
+        print(f"[Donghua] Gemini title pick skipped: {err}")
+
+    for m in candidate_pool:
+        if len(items) >= cn_quota:
+            break
+        items.append(m)
     if not items:
         print("Dynamic Donghua fetch returned 0 fresh CN items outside 30-day lock.")
         return []
@@ -341,7 +437,13 @@ def update_daily_donghua(post_to_telegram_fn=None):
         reel_path = f"{REELS_DIR}/{reel_filename}"
         cover_filename = f"donghua_{m['id']}_{date_tag}_cover.jpg"
         cover_path = f"{REELS_DIR}/{cover_filename}"
-        reel_ok = _generate_donghua_reel(m, reel_path, history=history, cover_path=cover_path)
+        reel_res = _generate_donghua_reel(m, reel_path, history=history, cover_path=cover_path)
+        if not reel_res:
+            print(f"[Donghua] Skipping '{title}': reel generation/fact-check/VisionQA failed.")
+            continue
+        reel_ok = True
+        script_meta = reel_res.get("script") if isinstance(reel_res, dict) else {}
+        fc_meta = reel_res.get("fact_check") if isinstance(reel_res, dict) else {}
         cover_ok = reel_ok and os.path.exists(cover_path) and os.path.getsize(cover_path) > 0
         if reel_ok:
             keep_reel_paths.add(reel_path)
@@ -387,6 +489,11 @@ def update_daily_donghua(post_to_telegram_fn=None):
                             os.remove(tmp_img)
 
         is_movie = m.get("format") == "MOVIE"
+        default_tags = "#donghua #DonghuaMovie #manhua #anime #komavelt #shorts" if is_movie else DONGHUA_HASHTAGS
+        if isinstance(script_meta, dict) and script_meta.get("beats"):
+            rec_scripts = history.setdefault("_recent_scripts", [])
+            rec_scripts.append(f"{title}: " + " ".join(str(b.get("display_text") or "") for b in script_meta["beats"])[:220])
+            history["_recent_scripts"] = rec_scripts[-30:]
         today_entries.append({
             "id": m["id"],
             "anilist_id": m["id"],
@@ -397,12 +504,19 @@ def update_daily_donghua(post_to_telegram_fn=None):
             "category": "cn_donghua",
             "countryOfOrigin": "CN",
             "title": title,
+            "youtube_title": (script_meta or {}).get("youtube_title") or "",
+            "youtube_description": (script_meta or {}).get("youtube_description") or "",
+            "verdict": (script_meta or {}).get("verdict") or "",
+            "where_to_start": (script_meta or {}).get("where_to_start") or "",
+            "script_beats": (script_meta or {}).get("beats") or [],
+            "fact_check": fc_meta or {},
+            "vision_qa": {"pass": True},
             "genres": genres,
             "score": score,
             "synopsis": short_desc,
             "amazon_url": AMAZON_AFFILIATE_URL,
             "watch_url": WATCH_URL,
-            "hashtags": "#donghua #DonghuaMovie #manhua #anime #komavelt #shorts" if is_movie else DONGHUA_HASHTAGS,
+            "hashtags": (script_meta or {}).get("hashtags") or default_tags,
             "reel_file": reel_path if reel_ok else "",
             "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}" if reel_ok else "",
             "cover_file": cover_path if cover_ok else "",

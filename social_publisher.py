@@ -17,7 +17,7 @@ import requests
 
 IST = ZoneInfo("Asia/Kolkata")
 SHORTS_HISTORY_KEY = "_shorts_posts"
-SHORTS_DAILY_QUOTA = {"jp_anime": 2, "cn_donghua": 1}
+SHORTS_DAILY_QUOTA = {"jp_anime": 1, "cn_donghua": 1}
 
 SITE_URL = "https://aniguide.aniguide-hub.workers.dev/"
 DONGHUA_HUB_URL = f"{SITE_URL}donghua-manhua.html"
@@ -101,26 +101,105 @@ def save_posted_history(history, history_file=HISTORY_FILE):
         json.dump(history, f, indent=2, ensure_ascii=False)
 
 
-def build_youtube_title(title, category="cn_donghua"):
-    """Build a front-loaded SEO YouTube Shorts title <= 60 chars that always includes #Shorts."""
+def write_daily_status_log(
+    date_ist,
+    title,
+    item_id,
+    category,
+    status,
+    stage,
+    reason="",
+    platforms=None,
+    log_path="daily_log.jsonl",
+):
+    """Append a secret-free daily pass/fail/blocked entry to daily_log.jsonl."""
+    rec = {
+        "timestamp_ist": datetime.now(IST).isoformat(timespec="seconds"),
+        "date_ist": date_ist,
+        "repo": "aniguide",
+        "category": category,
+        "id": item_id,
+        "title": str(title or ""),
+        "status": status,
+        "stage": stage,
+        "reason": str(reason or "")[:300],
+        "platforms": platforms or {},
+    }
+    try:
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception as err:
+        print(f"[DailyLog] Warning: could not write {log_path}: {err}")
+
+
+def _trim_title_words(text: str, max_len: int) -> str:
+    """Trim title at whole-word boundary to <= max_len without '...'."""
+    clean = re.sub(r"\s+", " ", text or "").strip()
+    if len(clean) <= max_len:
+        return clean
+    words = clean.split()
+    out: list[str] = []
+    for w in words:
+        cand = " ".join(out + [w])
+        if len(cand) <= max_len:
+            out.append(w)
+        else:
+            break
+    if out:
+        return " ".join(out).rstrip("—–-:, ")
+    return clean[:max_len].rstrip("—–-:, ")
+
+
+def _has_watch_order_or_start(item: dict | None) -> bool:
+    """Return True only if the video explicitly gives a watch order or starting point."""
+    if not isinstance(item, dict):
+        return False
+    if str(item.get("series_type") or "").strip().lower() == "watch_order":
+        return True
+    if str(item.get("where_to_start") or "").strip():
+        return True
+    yt_desc = str(item.get("youtube_description") or "").lower()
+    return "watch order" in yt_desc or "where to start" in yt_desc or "start with" in yt_desc
+
+
+def build_youtube_title(title, category="cn_donghua", item=None):
+    """Build a front-loaded SEO YouTube Shorts title <= 60 chars that includes #Shorts without '...'."""
+    has_guide = _has_watch_order_or_start(item)
+    custom = str((item or {}).get("youtube_title") or "").strip()
+    if custom:
+        clean_custom = re.sub(r"\s+", " ", custom).strip()
+        if not has_guide:
+            clean_custom = re.sub(
+                r"\s*(?:[—–-]\s*)?(?:Anime|Donghua)?\s*Watch\s+Guide\b",
+                "",
+                clean_custom,
+                flags=re.IGNORECASE,
+            ).strip()
+        clean_custom = re.sub(r"\s*#Shorts\b", "", clean_custom, flags=re.IGNORECASE).strip()
+        trimmed = _trim_title_words(clean_custom, 60 - len(" #Shorts"))
+        return f"{trimmed} #Shorts" if trimmed else "#Shorts"
     clean = re.sub(r"\s+", " ", (title or ("Top Anime" if category == "jp_anime" else "Top Donghua"))).strip()
-    suffix = " — Anime Watch Guide #Shorts" if category == "jp_anime" else " — Donghua Watch Guide #Shorts"
+    if has_guide:
+        suffix = " — Anime Watch Guide #Shorts" if category == "jp_anime" else " — Donghua Watch Guide #Shorts"
+    else:
+        suffix = " — Anime #Shorts" if category == "jp_anime" else " — Donghua #Shorts"
     if len(clean) + len(suffix) <= 60:
         return clean + suffix
     short_suffix = " #Shorts"
     max_len = 60 - len(short_suffix)
-    if len(clean) > max_len:
-        clean = clean[: max_len - 3].rstrip() + "..."
-    return clean + short_suffix
+    return _trim_title_words(clean, max_len) + short_suffix
 
 
 def build_youtube_description(item):
-    """Build YouTube Shorts description reusing exact metadata, links, and hashtags."""
+    """Build YouTube Shorts description reusing Gemini-written copy, metadata, links, and hashtags."""
     category = item.get("category") or "cn_donghua"
     is_jp = category == "jp_anime"
     title = (item.get("title") or ("Top Anime" if is_jp else "Top Donghua")).strip()
     genres = (item.get("genres") or "").strip()
     synopsis = (item.get("synopsis") or "").strip()
+    custom_desc = str(item.get("youtube_description") or "").strip()
+    verdict = str(item.get("verdict") or "").strip()
+    where_to_start = str(item.get("where_to_start") or "").strip()
     watch_url = (item.get("watch_url") or (SITE_URL if is_jp else DONGHUA_HUB_URL)).strip()
     amazon_url = (item.get("amazon_url") or "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21").strip()
     default_tags = "#anime #manga #komavelt #shorts" if is_jp else DEFAULT_HASHTAGS
@@ -129,15 +208,20 @@ def build_youtube_description(item):
     label = "Must-Watch Anime!" if is_jp else "Must-Watch Donghua!"
     header = f"{title} ({genres}) — {label}" if genres else f"{title} — {label}"
     lines = [header]
-    if synopsis:
+    if custom_desc:
+        lines.extend(["", custom_desc])
+    elif synopsis:
         lines.extend(["", synopsis])
+    if verdict and verdict.lower() not in custom_desc.lower():
+        lines.extend(["", verdict])
+    if where_to_start and where_to_start.lower() not in custom_desc.lower():
+        lines.append(f"Where to start: {where_to_start}")
     tag_line = hashtags if "#shorts" in hashtags.lower() else f"#Shorts {hashtags}"
     lines.extend([
         "",
-        f"{'Anime & Manga Hub' if is_jp else 'Donghua & Manhua Watch Hub'}: {watch_url}",
+        f"Link on our channel page ({'Anime & Manga Hub' if is_jp else 'Donghua & Manhua Watch Hub'}): {watch_url}",
         f"Manga & Box Set Deals (Amazon India): {amazon_url}",
         f"Telegram Deals ({TELEGRAM_CHAT_ID}): {TELEGRAM_URL}",
-        f"Instagram ({INSTAGRAM_HANDLE}): {INSTAGRAM_URL}",
         "",
         "As an Amazon Associate I earn from qualifying purchases.",
         "",
@@ -220,11 +304,10 @@ def upload_to_youtube(video_path, item):
         token_uri="https://oauth2.googleapis.com/token",
         client_id=client_id,
         client_secret=client_secret,
-        scopes=["https://www.googleapis.com/auth/youtube.upload"],
     )
     yt = build("youtube", "v3", credentials=creds)
 
-    yt_title = build_youtube_title(item.get("title"), category=item.get("category") or "cn_donghua")
+    yt_title = build_youtube_title(item.get("title"), category=item.get("category") or "cn_donghua", item=item)
     body = {
         "snippet": {
             "title": yt_title,
@@ -235,6 +318,7 @@ def upload_to_youtube(video_path, item):
         "status": {
             "privacyStatus": "public",
             "selfDeclaredMadeForKids": False,
+            "containsSyntheticMedia": True,
         },
     }
     req = yt.videos().insert(
@@ -249,6 +333,7 @@ def upload_to_youtube(video_path, item):
     print(f"[YouTube] Uploaded public Short ({YOUTUBE_HANDLE}): https://youtu.be/{vid} | Title: {yt_title}")
     cover_file = (item.get("cover_file") or "").strip()
     if cover_file and os.path.exists(cover_file):
+        _wait_for_youtube_processing(yt, vid, max_wait_sec=90, interval_sec=6)
         try:
             yt.thumbnails().set(
                 videoId=vid,
@@ -258,6 +343,146 @@ def upload_to_youtube(video_path, item):
         except Exception as thumb_err:
             print(f"[YouTube] Warning: custom thumbnail rejected/failed for {vid} (fail-open): {thumb_err}")
     return vid
+
+
+def _wait_for_youtube_processing(yt, vid, max_wait_sec=90, interval_sec=6):
+    """Poll YouTube videos.list until processing succeeds (fail-open on timeout/scope)."""
+    deadline = time.monotonic() + max_wait_sec
+    while time.monotonic() < deadline:
+        try:
+            res = yt.videos().list(part="processingDetails,status", id=vid).execute()
+            items = res.get("items") or []
+            if items:
+                proc = (items[0].get("processingDetails") or {}).get("processingStatus")
+                up = (items[0].get("status") or {}).get("uploadStatus")
+                if proc == "succeeded" or up == "processed":
+                    print(f"[YouTube] Video {vid} processing succeeded (status={proc or up}).")
+                    return True
+                if proc in ("failed", "terminated") or up in ("failed", "rejected"):
+                    print(f"[YouTube] Warning: video {vid} processing status={proc or up}; skipping thumbnail.")
+                    return False
+        except Exception as err:
+            print(f"[YouTube] Warning: processing status poll failed for {vid} (fail-open): {err}")
+            return False
+        time.sleep(interval_sec)
+    print(f"[YouTube] Warning: processing poll timed out after {max_wait_sec}s for {vid}; attempting thumbnail anyway.")
+    return True
+
+
+def _prepare_telegram_thumbnail(cover_file, max_dim=320, max_bytes=195000):
+    """Resize/compress cover_file into a <=195KB JPEG for Telegram Bot API sendVideo thumbnail."""
+    if not cover_file or not os.path.exists(cover_file):
+        return None
+    try:
+        from PIL import Image
+        import io
+        with Image.open(cover_file) as im:
+            rgb = im.convert("RGB")
+            rgb.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+            for q in (88, 76, 64, 50):
+                buf = io.BytesIO()
+                rgb.save(buf, format="JPEG", quality=q)
+                if buf.tell() <= max_bytes:
+                    out_p = f"{cover_file}.tg_thumb.jpg"
+                    with open(out_p, "wb") as f:
+                        f.write(buf.getvalue())
+                    return out_p
+    except Exception as err:
+        print(f"[Telegram] Warning: failed preparing thumbnail '{cover_file}': {err}")
+    return None
+
+
+def build_telegram_short_caption(item):
+    """Build Telegram Short caption with real site link (never @KomaVeltMangaHub)."""
+    title = str(item.get("title") or "Top Pick").strip()
+    genres = str(item.get("genres") or "").strip()
+    watch_url = str(item.get("watch_url") or SITE_URL).strip()
+    if "utm_source=" not in watch_url:
+        sep = "&" if "?" in watch_url else "?"
+        watch_url = f"{watch_url}{sep}utm_source=telegram&utm_medium=channel"
+    synopsis = str(item.get("synopsis") or "").strip()
+    tail = (
+        f"\n\n🔗 Watch / Read:\n{watch_url}"
+        "\n\n🔥 More deals & picks: @KomaVeltDeals"
+    )
+    head = f"🎬 {title}" + (f" ({genres})" if genres else "") + "\n\n"
+    room = max(1000 - len(head) - len(tail), 0)
+    return (head + synopsis[:room] + tail)[:1024]
+
+
+def upload_short_to_telegram(video_path, item, history=None):
+    """Post Short video to Telegram with fail-open thumbnail attachment."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip() or "@KomaVeltDeals"
+    if not token:
+        print("[Telegram] Skipped (missing TELEGRAM_BOT_TOKEN).")
+        return None
+    if not video_path or not os.path.exists(video_path):
+        raise FileNotFoundError(f"Video file not found for Telegram upload: {video_path}")
+
+    from generate_rss import can_post_to_telegram, get_ist_now, record_telegram_post
+    today_ist = get_ist_now().strftime("%Y-%m-%d")
+    cat = item.get("category") or "jp_anime"
+    title = item.get("title") or "Unknown"
+    item_id = item.get("id")
+    if history is not None and not can_post_to_telegram(history, category=cat, date_ist=today_ist, item_id=item_id, title=title):
+        print(f"[Telegram] Daily cap reached or already posted '{title}' on {today_ist}, skipping.")
+        return None
+
+    caption = build_telegram_short_caption(item)
+    cover_file = (item.get("cover_file") or "").strip()
+    tg_thumb = _prepare_telegram_thumbnail(cover_file) if cover_file else None
+
+    def _send(with_thumb):
+        with open(video_path, "rb") as vf:
+            files = {"video": vf}
+            tf = None
+            try:
+                if with_thumb and tg_thumb and os.path.exists(tg_thumb):
+                    tf = open(tg_thumb, "rb")
+                    files["thumbnail"] = tf
+                return requests.post(
+                    f"https://api.telegram.org/bot{token}/sendVideo",
+                    data={
+                        "chat_id": chat_id,
+                        "caption": caption,
+                        "supports_streaming": "true",
+                        "width": "1080",
+                        "height": "1920",
+                    },
+                    files=files,
+                    timeout=180,
+                )
+            finally:
+                if tf is not None:
+                    tf.close()
+
+    try:
+        r = None
+        if tg_thumb:
+            try:
+                r = _send(with_thumb=True)
+                if not r.ok:
+                    print(f"[Telegram] Warning: sendVideo with thumbnail failed ({r.status_code} {r.text[:160]}); retrying without thumbnail...")
+                    r = None
+            except Exception as thumb_err:
+                print(f"[Telegram] Warning: sendVideo with thumbnail error ({thumb_err}); retrying without thumbnail...")
+                r = None
+        if r is None:
+            r = _send(with_thumb=False)
+        if not r.ok:
+            raise RuntimeError(f"Telegram sendVideo failed: HTTP {r.status_code} {r.text[:200]}")
+        msg_id = str((r.json().get("result") or {}).get("message_id") or "sent")
+        print(f"[Telegram] Posted Short '{title}' (msg_id={msg_id})")
+        if history is not None:
+            record_telegram_post(history, category=cat, date_ist=today_ist, item_id=item_id, title=title, message_id=msg_id)
+        return msg_id
+    finally:
+        if tg_thumb and os.path.exists(tg_thumb):
+            try:
+                os.remove(tg_thumb)
+            except OSError:
+                pass
 
 
 def build_raw_github_video_url(reel_file="", reel_url=""):
@@ -342,7 +567,17 @@ def upload_to_instagram(video_url, item):
         "access_token": token,
     }
     cover_url = (item.get("cover_url") or "").strip()
+    use_cover = False
     if cover_url.startswith("https://"):
+        try:
+            hc = requests.head(cover_url, timeout=10, allow_redirects=True)
+            if hc.status_code == 200:
+                use_cover = True
+            else:
+                print(f"[Instagram] Warning: cover_url returned HTTP {hc.status_code}; falling back to thumb_offset=0.")
+        except Exception as cov_err:
+            print(f"[Instagram] Warning: cover_url check failed ({cov_err}); falling back to thumb_offset=0.")
+    if use_cover:
         container_payload["cover_url"] = cover_url
     else:
         container_payload["thumb_offset"] = "0"
@@ -360,6 +595,12 @@ def upload_to_instagram(video_url, item):
             break
         last_err = _format_meta_error(r)
         print(f"[Instagram] Container creation attempt {attempt}/3 failed: {last_err}")
+        if use_cover and attempt == 1:
+            print("[Instagram] Warning: retrying container creation without cover_url (fail-open)...")
+            container_payload.pop("cover_url", None)
+            container_payload["thumb_offset"] = "0"
+            use_cover = False
+            continue
         if attempt < 3:
             time.sleep(10)
     else:
@@ -419,10 +660,11 @@ def upload_to_instagram(video_url, item):
 
 
 def verify_reel_visuals(video_path, title=""):
-    """Sample 2 frames from the rendered reel and verify via gemini-3.5-flash-lite Vision.
+    """Sample 3 frames from the rendered reel and verify via Gemini Vision QA (fail-closed).
 
-    Checks for: (1) corrupted/blank frames, (2) goofy/off-topic 3D cartoon stock characters,
-    and (3) overlapping unreadable text. Gracefully returns True if no GEMINI_API_KEY is set.
+    Checks for: (1) readable text / no overlapping or low-contrast text, (2) no cut-off titles,
+    (3) no covered faces, (4) no goofy/off-topic stock art or rival icons, and (5) no blank frames.
+    NEVER returns True if unchecked, missing keys, or Gemini quota is exhausted.
     """
     keys = [
         os.getenv("GEMINI_API_KEY", "").strip(),
@@ -430,11 +672,11 @@ def verify_reel_visuals(video_path, title=""):
     ]
     keys = [k for k in keys if k]
     if not keys:
-        print(f"[VisualQA] Skipped for '{title}' (no GEMINI_API_KEY set).")
-        return True
+        print(f"[VisualQA] REJECTED '{title}' (no GEMINI_API_KEY set — fail-closed).")
+        return False
     if not video_path or not os.path.exists(video_path):
-        print(f"[VisualQA] Missing local video '{video_path}' for '{title}'; skipping local QA.")
-        return True
+        print(f"[VisualQA] REJECTED '{title}': missing local video '{video_path}'.")
+        return False
 
     dur = 12.0
     try:
@@ -471,24 +713,26 @@ def verify_reel_visuals(video_path, title=""):
                     frame_bytes.append(f.read())
 
         if not frame_bytes:
-            print(f"[VisualQA] Could not extract frames from '{video_path}'; allowing publish.")
-            return True
+            print(f"[VisualQA] REJECTED '{title}': could not extract frames from '{video_path}'.")
+            return False
 
         try:
             from google import genai
             from google.genai import types
         except ImportError:
-            print("[VisualQA] google-genai not installed; skipping Vision QA.")
-            return True
+            print(f"[VisualQA] REJECTED '{title}': google-genai not installed (fail-closed).")
+            return False
 
         prompt = (
             f"Inspect Frame 1, mid frame, and end frame from an anime/donghua vertical Short for '{title}'. "
+            "Note: '@KomaVeltMangaHub' watermark and the top-right 'K' logo are EXPECTED KomaVelt branding — do NOT reject for having them unless they cover a face or collide with text.\n"
             "REJECT (return pass=false) if ANY of the following appear:\n"
-            "1. Overlapping or colliding header text (e.g. two titles or pills stacked/merged together).\n"
-            "2. Low-contrast white-on-white or unreadable text boxes.\n"
-            "3. Baked-in rival platform handles or icons (e.g. 'IG:', Instagram camera icon, TikTok icon).\n"
-            "4. Goofy/cartoon/dancing stock art instead of official anime/donghua artwork.\n"
-            "5. Solid black, corrupted, or blank frames, or overlap between 1-word captions, top header/series badge, top-right K logo, and drifting @KomaVeltMangaHub watermark.\n"
+            "1. Unreadable text, overlapping/colliding header text, or low-contrast white-on-white boxes.\n"
+            "2. Cut-off titles, clipped headers, clipped series badges, or clipped captions at frame edges.\n"
+            "3. Covered faces (captions, badges, watermarks, or logos covering character faces).\n"
+            "4. Rival platform handles or icons (e.g. 'IG:', Instagram camera icon, TikTok icon — NOT '@KomaVeltMangaHub').\n"
+            "5. Goofy/cartoon/dancing stock art instead of official anime/donghua artwork.\n"
+            "6. Solid black, corrupted, or blank frames.\n"
             'Return ONLY valid JSON: {"pass": true/false, "reason": "short summary"}'
         )
         contents = [prompt] + [
@@ -549,11 +793,12 @@ def verify_reel_visuals(video_path, title=""):
                             continue
                         print(f"[VisualQA] {model} key#{key_idx} warning for '{title}': {str(err)[:160]}")
                         break
-    return True
+    print(f"[VisualQA] REJECTED '{title}': all Gemini keys/models failed or quota exhausted (fail-closed).")
+    return False
 
 
 def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
-    """Publish today's IST Shorts strictly enforcing 2 jp_anime + 1 cn_donghua quota."""
+    """Publish today's IST Shorts strictly enforcing 1 jp_anime + 1 cn_donghua quota."""
     today_ist = date_iso or datetime.now(IST).strftime("%Y-%m-%d")
     history = load_posted_history(history_file)
 
@@ -587,7 +832,7 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
     for e in entries:
         if not isinstance(e, dict) or e.get("blocked_duplicate"):
             continue
-        if e.get("youtube") or e.get("youtube_id") or e.get("instagram") or e.get("instagram_id"):
+        if e.get("youtube") or e.get("youtube_id") or e.get("instagram") or e.get("instagram_id") or e.get("telegram") or e.get("telegram_message_id"):
             cat = e.get("category") or "cn_donghua"
             if cat in published_counts:
                 published_counts[cat] += 1
@@ -636,7 +881,8 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         reel_url = build_raw_github_video_url(reel_file, entry.get("reel_url", "")) or entry.get("reel_url", "")
         yt_done = bool(entry.get("youtube") or entry.get("youtube_id"))
         ig_done = bool(entry.get("instagram") or entry.get("instagram_id"))
-        already_started = bool(yt_done or ig_done)
+        tg_done = bool(entry.get("telegram") or entry.get("telegram_message_id"))
+        already_started = bool(yt_done or ig_done or tg_done)
         if entry.get("blocked_duplicate"):
             print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: already marked blocked_duplicate.")
             continue
@@ -653,14 +899,26 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         print(f"[Social] ({idx}/{total}) Processing [{cat}] '{title}' (id={entry.get('id')}, reel={reel_file})")
 
         if not (yt_done and ig_done):
+            fc = entry.get("fact_check")
+            if isinstance(fc, dict) and (fc.get("pass") is False or fc.get("checked") is False):
+                fc_reason = str(fc.get("reason") or "fact_check failed")
+                print(f"[Social] ({idx}/{total}) FactCheck rejected/unchecked '{title}' ({fc_reason}); skipping upload.")
+                write_daily_status_log(today_ist, title, entry.get("id"), cat, "blocked", "fact_check", fc_reason)
+                continue
             from quality_gate import run_quality_gate
 
-            qg_ok, _ = run_quality_gate(reel_file, check_silence=True)
+            qg_ok, qg_v = run_quality_gate(reel_file, check_silence=True)
             if not qg_ok:
                 print(f"[Social] ({idx}/{total}) QualityGate rejected '{title}'; skipping YouTube/Instagram upload.")
+                write_daily_status_log(today_ist, title, entry.get("id"), cat, "blocked", "quality_gate", "; ".join(qg_v))
                 continue
-            if not verify_reel_visuals(reel_file, title=title):
-                print(f"[Social] ({idx}/{total}) VisualQA rejected '{title}'; skipping YouTube/Instagram upload.")
+            vqa_ok = verify_reel_visuals(reel_file, title=title)
+            if not vqa_ok:
+                print(f"[Social] ({idx}/{total}) VisualQA failed for '{title}'; retrying once...")
+                vqa_ok = verify_reel_visuals(reel_file, title=title)
+            if not vqa_ok:
+                print(f"[Social] ({idx}/{total}) VisualQA rejected/unchecked '{title}' after retry; skipping YouTube/Instagram upload.")
+                write_daily_status_log(today_ist, title, entry.get("id"), cat, "blocked", "vision_qa", "VisualQA rejected or unchecked")
                 continue
 
         if yt_done:
@@ -692,6 +950,18 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                     save_posted_history(history, history_file)
             except Exception as err:
                 print(f"[Instagram] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
+
+        if tg_done:
+            print(f"[Telegram] ({idx}/{total}) Already posted '{title}' for {entry.get('date_ist', today_ist)} (msg_id={entry.get('telegram_message_id')}), skipping.")
+        else:
+            try:
+                tg_id = upload_short_to_telegram(reel_file, entry, history=history)
+                if tg_id:
+                    entry["telegram"] = True
+                    entry["telegram_message_id"] = tg_id
+                    save_posted_history(history, history_file)
+            except Exception as err:
+                print(f"[Telegram] ({idx}/{total}) Upload failed for '{title}' (continuing): {err}")
 
     print(
         f"[GeminiQuota] script_calls=0 tts_calls=0 "

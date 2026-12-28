@@ -15,9 +15,9 @@ from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
 SHORTS_HISTORY_KEY = "_shorts_posts"
-SHORTS_DAILY_QUOTA = {"jp_anime": 2, "cn_donghua": 1}
+SHORTS_DAILY_QUOTA = {"jp_anime": 1, "cn_donghua": 1}
 TELEGRAM_HISTORY_KEY = "telegram_posts"
-TELEGRAM_DAILY_CAP = {"jp_anime": 2, "cn_donghua": 1}
+TELEGRAM_DAILY_CAP = {"jp_anime": 3, "cn_donghua": 3}
 TELEGRAM_TOTAL_DAILY_CAP = 3
 
 try:
@@ -63,9 +63,23 @@ def sanitize_text(text):
     text = text.replace("<", "").replace(">", "").replace("\n", " ")
     return re.sub(r"\s+", " ", text).strip()
 
+def strip_editorial_notes(text):
+    """Remove editorial disclaimers like 'Note: ... subject to change.' and '(Source: ...)'."""
+    s = str(text or "")
+    s = re.sub(r"\(?\bNote\s*:[^.)]*?subject to change[^.)]*\.?\)?", " ", s, flags=re.IGNORECASE)
+    s = re.sub(
+        r"\(?\bNote\s*:[^.)]*?(?:schedule|release\s*date|airing\s*date|episode\s*count)[^.)]*\.?\)?",
+        " ",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(r"\s*\((?:Source|Written by|Note)\s*:[^)]+\)", " ", s, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def clean_hook_sentence(text, max_chars=155):
     """Trim to a natural, complete sentence or clean phrase (no awkward mid-word cuts)."""
-    text = sanitize_text(text)
+    text = strip_editorial_notes(sanitize_text(text))
     if len(text) <= max_chars:
         return text
     chunk = text[:max_chars]
@@ -380,6 +394,60 @@ def build_blocked_lock(history):
             yt_titles.add(norm_yt)
             blocked_titles.add(norm_yt)
 
+    # Cross-repo lock: include Autovideo's 30-day history (local sibling or private GitHub raw with token)
+    av_hist = None
+    sibling_av = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Autovideo", "history.json"))
+    if os.path.exists(sibling_av):
+        try:
+            with open(sibling_av, "r", encoding="utf-8") as f:
+                av_hist = json.load(f)
+        except Exception:
+            av_hist = None
+    if av_hist is None:
+        av_token = (
+            os.getenv("AUTOVIDEO_HISTORY_TOKEN")
+            or os.getenv("GH_PAT")
+            or os.getenv("GITHUB_TOKEN")
+            or ""
+        ).strip()
+        av_headers = {"Accept": "application/vnd.github.raw+json", "User-Agent": "KomaVelt-RSS-Bot/1.0"}
+        if av_token:
+            av_headers["Authorization"] = f"Bearer {av_token}"
+        try:
+            import requests
+            av_resp = requests.get(
+                "https://raw.githubusercontent.com/koushikshety/Autovideo/main/history.json",
+                headers=av_headers,
+                timeout=8,
+            )
+            if av_resp.status_code == 200:
+                av_hist = av_resp.json()
+            else:
+                print(
+                    f"[DupLock] Warning: could not read private Autovideo history "
+                    f"(HTTP {av_resp.status_code}; token_set={bool(av_token)})."
+                )
+        except Exception as err:
+            print(f"[DupLock] Warning: Autovideo history fetch failed: {err}")
+            av_hist = None
+    if isinstance(av_hist, dict):
+        for run in av_hist.get("daily_runs") or []:
+            if not isinstance(run, dict):
+                continue
+            d_str = str(run.get("date_ist") or "")
+            if d_str and d_str < cutoff_date:
+                continue
+            for id_k in ("anilist_id", "id"):
+                if run.get(id_k) is not None:
+                    try:
+                        blocked_ids.add(int(run[id_k]))
+                    except Exception:
+                        pass
+            for t_cand in [run.get("title"), *(run.get("canonical_titles") or [])]:
+                norm_av = normalize_title(t_cand)
+                if norm_av:
+                    blocked_titles.add(norm_av)
+
     print(
         f"[DupLock] Active 30d lock: {len(blocked_ids)} AniList IDs, "
         f"{len(blocked_titles)} normalized titles ({len(yt_titles)} from YouTube)."
@@ -574,16 +642,763 @@ def select_best_cover_image(candidates, prefer_portrait=True):
     return max(valid, key=lambda im: score_cover_candidate(im, prefer_portrait=prefer_portrait))
 
 
-def build_fullbleed_cover(cover_img, out_path):
-    """Render a clean, full-bleed 1080x1920 official poster cover with upper-third focal framing."""
+def _resolve_brand_asset(filename):
+    """Locate a KomaVelt brand asset in aniguide/assets or /sdcard/Download."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    for cand in (
+        os.path.join(base_dir, "assets", filename),
+        os.path.join("/sdcard/Download", filename),
+    ):
+        if os.path.exists(cand):
+            return cand
+    return None
+
+
+def _fit_font_lines(draw, text, font_path, start_size, min_size, max_width, max_lines=2):
+    """Wrap text into <=max_lines and shrink font size until every line fits max_width."""
+    clean = " ".join(str(text or "").strip().split()).upper()
+    if not clean:
+        return ImageFont.load_default(), []
+    for sz in range(start_size, min_size - 1, -4):
+        font = ImageFont.truetype(font_path, sz) if os.path.exists(font_path) else ImageFont.load_default()
+        words = clean.split(" ")
+        lines, cur = [], ""
+        for w in words:
+            cand = f"{cur} {w}".strip()
+            bbox = draw.textbbox((0, 0), cand, font=font, stroke_width=6)
+            if bbox[2] - bbox[0] <= max_width or not cur:
+                cur = cand
+            else:
+                lines.append(cur)
+                cur = w
+        if cur:
+            lines.append(cur)
+        if len(lines) <= max_lines and all(
+            (draw.textbbox((0, 0), ln, font=font, stroke_width=6)[2] - draw.textbbox((0, 0), ln, font=font, stroke_width=6)[0]) <= max_width
+            for ln in lines
+        ):
+            return font, lines
+    font = ImageFont.truetype(font_path, min_size) if os.path.exists(font_path) else ImageFont.load_default()
+    lines = textwrap.wrap(clean, width=18)[:max_lines]
+    return font, lines
+
+
+NOIR_HYPE_SERIES_LABELS = (
+    "NEW SEASON",
+    "NEW MOVIE",
+    "ANIME MOVIE",
+    "NEW ANIME",
+    "NEW DONGHUA",
+    "TOP DONGHUA",
+    "COMPLETE SERIES",
+    "HIDDEN GEM",
+    "WATCH ORDER",
+    "SIMILAR PICKS",
+)
+_BANNED_BADGE_TERMS = ("10/10", "PEAK", "MUST WATCH", "MUST-WATCH", "GOAT")
+
+
+def _has_cjk(text):
+    return bool(re.search(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", str(text or "")))
+
+
+def _resolve_font_for_text(text, bold=True):
+    """Return a TTF/TTC path supporting text (CJK font if available, else DejaVu)."""
+    if _has_cjk(text):
+        for cand in (
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+            "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+        ):
+            if os.path.exists(cand):
+                return cand, True
+        return "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", False
+    p = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    return p, True
+
+
+def is_unreleased_media(media_obj=None, is_upcoming=False):
+    """Return True if a title is not yet released (no rating or episode count should be shown)."""
+    if is_upcoming:
+        return True
+    m = media_obj or {}
+    if str(m.get("status") or "").upper() == "NOT_YET_RELEASED":
+        return True
+    if str(m.get("format") or "").upper() == "MOVIE" and is_upcoming_movie(m):
+        return True
+    return False
+
+
+def derive_noir_hype_series_label(
+    category="jp_anime",
+    fmt="TV",
+    status="",
+    season_year=None,
+    title="",
+    is_watch_order=False,
+    is_similar=False,
+    episodes=None,
+):
+    """Return an accurate series label for the title's actual format, status, and category."""
+    fmt_u = str(fmt or "").upper()
+    st_u = str(status or "").upper()
+    title_l = str(title or "").lower()
+    is_complete_ona = st_u == "FINISHED" and fmt_u == "ONA" and (episodes is None or int(episodes) > 1)
+    if fmt_u == "MOVIE":
+        if st_u in ("NOT_YET_RELEASED", "RELEASING") or (season_year and int(season_year) >= 2026):
+            return "NEW MOVIE"
+        return "ANIME MOVIE"
+    if is_watch_order:
+        return "WATCH ORDER"
+    if is_similar:
+        return "SIMILAR PICKS"
+    is_sequel = bool(re.search(r"\b(season\s*[2-9]|s[2-9]|part\s*[2-9]|[2-9](?:nd|rd|th)\s+season)\b", title_l))
+    if is_sequel and st_u in ("NOT_YET_RELEASED", "RELEASING", ""):
+        return "NEW SEASON"
+    if str(category or "").lower() in ("cn_donghua", "donghua", "cn"):
+        if st_u == "FINISHED":
+            return "COMPLETE SERIES" if is_complete_ona else "TOP DONGHUA"
+        return "NEW DONGHUA"
+    if st_u == "FINISHED":
+        return "COMPLETE SERIES" if is_complete_ona else "HIDDEN GEM"
+    if st_u in ("NOT_YET_RELEASED", "RELEASING") or (season_year and int(season_year) >= 2026):
+        return "NEW ANIME"
+    return "HIDDEN GEM"
+
+
+def sanitize_fact_badge(badge_text="", release_date="", episodes=None, score=None, is_unreleased=False):
+    """Return at most one clean source-data fact badge; strip banned hype claims."""
+    cand = " ".join(str(badge_text or "").strip().split()).upper()
+    if cand and any(b in cand for b in _BANNED_BADGE_TERMS):
+        cand = ""
+    if not cand:
+        if release_date:
+            cand = str(release_date).strip().upper()[:24]
+        elif episodes and not is_unreleased:
+            ep_n = int(episodes)
+            cand = "1 EPISODE" if ep_n == 1 else f"{ep_n} EPISODES"
+        elif score and not is_unreleased:
+            cand = f"{int(score)}% ANILIST"
+    if cand and any(b in cand for b in _BANNED_BADGE_TERMS):
+        return ""
+    return cand[:24]
+
+
+def _condense_hook_for_thumbnail(hook_text, max_words=6):
+    """Return a complete 3-6 word question ending in '?' without ever cutting a sentence mid-way."""
+    raw = " ".join(str(hook_text or "").strip().split())
+    if raw:
+        for sent in re.split(r"(?<=[.!?])\s+", raw):
+            s = sent.strip()
+            words = [w for w in s.split() if w]
+            if s.endswith("?") and 3 <= len(words) <= max_words:
+                return s
+        words = [w for w in raw.split() if w]
+        if raw.endswith("?") and 3 <= len(words) <= max_words:
+            return raw
+    return "IS THIS WORTH WATCHING?"
+
+
+def _draw_noir_hype_background(src, W=1080, H=1920):
+    """Dark purple & gold blurred official-art background with soft glow and light red & cyan lightning."""
+    import random
+
+    bg = fit_cover_image(src, W, H, focal_x=0.5, focal_y=0.5).filter(ImageFilter.GaussianBlur(34)).convert("RGBA")
+    # Dark purple tint
+    purple_tint = Image.new("RGBA", (W, H), (22, 9, 40, 178))
+    canvas = Image.alpha_composite(bg, purple_tint)
+
+    # Soft gold & purple radial glow
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gdraw = ImageDraw.Draw(glow)
+    for r, a, col in (
+        (560, 42, (255, 195, 55)),
+        (380, 52, (255, 210, 75)),
+        (460, 36, (130, 55, 210)),
+    ):
+        cx, cy = W // 2, 790
+        gdraw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(col[0], col[1], col[2], a))
+    glow = glow.filter(ImageFilter.GaussianBlur(65))
+    canvas = Image.alpha_composite(canvas, glow)
+
+    # Subtle light red & cyan lightning accents along background edges
+    bolts = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bdraw = ImageDraw.Draw(bolts)
+    rng = random.Random(42)
+    for start_x, col in ((85, (255, 70, 105, 130)), (W - 85, (0, 235, 255, 130))):
+        pts = [(start_x, 220)]
+        x, y = start_x, 220
+        for _ in range(7):
+            x += rng.randint(-42, 42)
+            y += rng.randint(155, 220)
+            pts.append((max(18, min(W - 18, x)), min(H - 180, y)))
+        bdraw.line(pts, fill=col, width=4)
+    bolts = bolts.filter(ImageFilter.GaussianBlur(1.5))
+    return Image.alpha_composite(canvas, bolts)
+
+
+def validate_noir_hype_thumbnail(
+    meta,
+    cover_img=None,
+    expected_anilist_id=None,
+    actual_anilist_id=None,
+):
+    """Automatically verify AniList ID, full-width unframed art, 3-5 word question hook, and 1080x1440 safe area."""
+    reasons = []
+    SAFE_TOP, SAFE_BOTTOM, W = 240, 1680, 1080
+
+    if expected_anilist_id is not None and actual_anilist_id is not None:
+        if str(expected_anilist_id) != str(actual_anilist_id):
+            reasons.append(f"anilist_id_mismatch:{actual_anilist_id}!={expected_anilist_id}")
+
+    if cover_img is None:
+        reasons.append("missing_art")
+    else:
+        sw, sh = cover_img.size
+        if sw < 300 or sh < 300:
+            reasons.append(f"art_too_small:{sw}x{sh}")
+
+    if not isinstance(meta, dict):
+        reasons.append("missing_layout_meta")
+        return False, reasons
+
+    if meta.get("has_frame", True):
+        reasons.append("cover_has_frame")
+
+    art_box = meta.get("art_box")
+    if not art_box or len(art_box) != 4:
+        reasons.append("missing_art_box")
+    else:
+        ax0, ay0, ax1, ay1 = art_box
+        if (ax1 - ax0) < 1040:
+            reasons.append(f"art_not_full_width:{ax1 - ax0}")
+        if (ay1 - ay0) < 240:
+            reasons.append(f"rendered_art_too_small:{ax1 - ax0}x{ay1 - ay0}")
+
+    hook_txt = str(meta.get("hook_text") or "").strip()
+    if meta.get("style") != "simple_fallback":
+        h_words = [w for w in hook_txt.split() if w]
+        if not hook_txt.endswith("?") or not (3 <= len(h_words) <= 6):
+            reasons.append(f"invalid_thumbnail_hook:{hook_txt!r}")
+
+    for key in ("logo_box", "label_box", "text_box", "wolf_box"):
+        bx = meta.get(key)
+        if not bx:
+            continue
+        x0, y0, x1, y1 = bx
+        if x0 < 0 or x1 > W or y0 < SAFE_TOP or y1 > SAFE_BOTTOM:
+            reasons.append(f"{key}_outside_safe_area:{bx}")
+
+    def _overlaps(b1, b2, pad=0):
+        if not b1 or not b2:
+            return False
+        return not (b1[2] - pad <= b2[0] or b2[2] - pad <= b1[0] or b1[3] - pad <= b2[1] or b2[3] - pad <= b1[1])
+
+    if _overlaps(meta.get("text_box"), meta.get("wolf_box"), pad=2):
+        reasons.append("text_overlaps_wolf")
+
+    if meta.get("unreadable_cjk"):
+        reasons.append("unreadable_cjk_glyphs")
+    if meta.get("text_overflow"):
+        reasons.append("text_overflow")
+
+    return len(reasons) == 0, reasons
+
+
+def build_simple_cover_fallback(cover_img, out_path, anilist_id=None):
+    """Simple fallback: uncropped full-width official art on blurred dark bg + small K mark."""
     if cover_img is None or Image is None:
-        raise ValueError("cover_img and Pillow are required for build_fullbleed_cover")
-    out_dir = os.path.dirname(os.path.abspath(out_path))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-    fitted = fit_cover_image(cover_img.convert("RGB"), 1080, 1920, focal_x=0.5, focal_y=0.30)
-    fitted.save(out_path, "JPEG", quality=92)
-    return out_path
+        return None, {"art_box": None}
+    W, H = 1080, 1920
+    SAFE_TOP = 240
+    src = cover_img.convert("RGB")
+    canvas = _draw_noir_hype_background(src, W=W, H=H)
+
+    fg_w = W
+    fg_h = max(1, int(round(src.height * (W / float(max(1, src.width))))))
+    fg = src.resize((fg_w, fg_h), Image.Resampling.LANCZOS).convert("RGBA")
+    ay0 = max(210, (1160 - fg_h) // 2) if src.width > src.height else 0
+    canvas.alpha_composite(fg, (0, ay0))
+
+    logo_box = None
+    logo_path = _resolve_brand_asset("logo_mark.png")
+    if logo_path:
+        try:
+            with Image.open(logo_path) as lm_raw:
+                lm = lm_raw.convert("RGBA")
+                lw = 132
+                lh = max(1, int(round(lm.height * (lw / float(lm.width)))))
+                lm = lm.resize((lw, lh), Image.Resampling.LANCZOS)
+                lx, ly = 44, SAFE_TOP + 12
+                canvas.alpha_composite(lm, (lx, ly))
+                logo_box = (lx, ly, lx + lw, ly + lh)
+        except Exception:
+            pass
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
+    canvas.convert("RGB").save(out_path, "JPEG", quality=92)
+    return out_path, {
+        "style": "simple_fallback",
+        "has_frame": False,
+        "anilist_id": anilist_id,
+        "art_box": (0, ay0, fg_w, ay0 + fg_h),
+        "logo_box": logo_box,
+    }
+
+
+def build_noir_hype_cover(
+    cover_img,
+    out_path,
+    hook_text="",
+    title="",
+    series_label="HIDDEN GEM",
+    fact_badge="",
+    anilist_id=None,
+):
+    """Render full-width unframed KomaVelt thumbnail matching thumbnail_target.jpg."""
+    if cover_img is None or Image is None:
+        raise ValueError("cover_img and Pillow are required for build_noir_hype_cover")
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
+
+    W, H = 1080, 1920
+    SAFE_TOP, SAFE_BOTTOM = 240, 1680
+    src = cover_img.convert("RGB")
+
+    # 1. Base blurred official-art canvas (fills all space if art is wide or short)
+    bg = fit_cover_image(src, W, H, focal_x=0.5, focal_y=0.5).filter(ImageFilter.GaussianBlur(30)).convert("RGBA")
+    canvas = Image.alpha_composite(bg, Image.new("RGBA", (W, H), (16, 10, 32, 115)))
+
+    # 2. Full-width unframed official art (never crop faces; top-align tall art, center-blur wide art)
+    is_wide = src.width > src.height
+    fg_w = W
+    fg_h = max(1, int(round(src.height * (W / float(max(1, src.width))))))
+    fg = src.resize((fg_w, fg_h), Image.Resampling.LANCZOS).convert("RGBA")
+    if is_wide:
+        ay0 = max(210, (1120 - fg_h) // 2)
+        # Soft top/bottom 28px alpha feather so wide art blends seamlessly into blurred art
+        alpha_mask = Image.new("L", (fg_w, fg_h), 255)
+        am_draw = ImageDraw.Draw(alpha_mask)
+        fade_px = min(32, fg_h // 6)
+        for dy in range(fade_px):
+            a_val = int(255 * (dy + 1) / float(max(1, fade_px)))
+            am_draw.line([(0, dy), (fg_w, dy)], fill=a_val)
+            am_draw.line([(0, fg_h - 1 - dy), (fg_w, fg_h - 1 - dy)], fill=a_val)
+        fg.putalpha(alpha_mask)
+    else:
+        ay0 = 0
+    canvas.alpha_composite(fg, (0, ay0))
+    art_box = (0, ay0, fg_w, ay0 + fg_h)
+
+    # 3. Bottom dark gradient fade (y=940..1380 -> solid #100A20 at bottom)
+    grad = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gdraw = ImageDraw.Draw(grad)
+    grad_top, grad_solid = 940, 1380
+    for y in range(grad_top, H):
+        if y < grad_solid:
+            a = int(250 * ((y - grad_top) / float(grad_solid - grad_top)) ** 1.25)
+        else:
+            a = 252
+        gdraw.line([(0, y), (W, y)], fill=(16, 10, 32, a))
+    canvas = Image.alpha_composite(canvas, grad)
+
+    # 4. Subtle red (left) & cyan (right) edge neon accents
+    edges = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    edraw = ImageDraw.Draw(edges)
+    edraw.line([(6, 0), (6, H)], fill=(255, 55, 95, 210), width=5)
+    edraw.line([(W - 7, 0), (W - 7, H)], fill=(0, 230, 255, 210), width=5)
+    canvas = Image.alpha_composite(canvas, edges)
+
+    # 5. Top-left K mark & Top-right series label pill (inside central 1080x1440)
+    logo_box = None
+    logo_path = _resolve_brand_asset("logo_mark.png")
+    if logo_path:
+        try:
+            with Image.open(logo_path) as lm_raw:
+                lm = lm_raw.convert("RGBA")
+                lw = 110
+                lh = max(1, int(round(lm.height * (lw / float(lm.width)))))
+                lm = lm.resize((lw, lh), Image.Resampling.LANCZOS)
+                lx, ly = 44, SAFE_TOP + 10
+                canvas.alpha_composite(lm, (lx, ly))
+                logo_box = (lx, ly, lx + lw, ly + lh)
+        except Exception as err:
+            print(f"[Cover] Warning: failed placing logo_mark.png: {err}")
+
+    lbl_txt = str(series_label or "HIDDEN GEM").strip().upper()
+    if lbl_txt not in NOIR_HYPE_SERIES_LABELS:
+        lbl_txt = "HIDDEN GEM"
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    lbl_font_p, _ = _resolve_font_for_text(lbl_txt, bold=True)
+    lbl_font = ImageFont.truetype(lbl_font_p, 32) if os.path.exists(lbl_font_p) else ImageFont.load_default()
+    lbb = odraw.textbbox((0, 0), lbl_txt, font=lbl_font)
+    lb_w, lb_h = (lbb[2] - lbb[0]) + 40, (lbb[3] - lbb[1]) + 24
+    lb_x, lb_y = W - lb_w - 44, SAFE_TOP + 22
+    odraw.rounded_rectangle([lb_x, lb_y, lb_x + lb_w, lb_y + lb_h], radius=16, fill=(22, 12, 44, 232), outline=(255, 214, 70, 255), width=3)
+    odraw.text((lb_x + 20, lb_y + 10), lbl_txt, font=lbl_font, fill=(255, 214, 70, 255))
+    label_box = (lb_x, lb_y, lb_x + lb_w, lb_y + lb_h)
+    canvas = Image.alpha_composite(canvas, overlay)
+
+    # 6. Bottom-right wolf inside central 1080x1440
+    wolf_w = 230
+    wolf_box = None
+    wolf_path = _resolve_brand_asset("wolf_clean.png")
+    if wolf_path:
+        try:
+            with Image.open(wolf_path) as wf_raw:
+                wf = wf_raw.convert("RGBA")
+                bb = wf.getbbox()
+                if bb:
+                    wf = wf.crop(bb)
+                wolf_h = max(1, int(round(wf.height * (wolf_w / float(wf.width)))))
+                wf = wf.resize((wolf_w, wolf_h), Image.Resampling.LANCZOS)
+                wx = W - wolf_w - 14
+                wy = SAFE_BOTTOM - wolf_h - 10
+                canvas.alpha_composite(wf, (wx, wy))
+                wolf_box = (wx, wy, wx + wolf_w, wy + wolf_h)
+        except Exception as err:
+            print(f"[Cover] Warning: failed placing wolf_clean.png: {err}")
+
+    # 7. Huge 2-line question (Line 1 white, Line 2 yellow) + Series title below
+    text_ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    tdraw = ImageDraw.Draw(text_ov)
+    x0 = 52
+    max_hook_w = W - x0 * 2
+    max_title_w = W - wolf_w - x0 - 30
+    y_cur = 1175
+
+    hook_str = _condense_hook_for_thumbnail(hook_text, max_words=6)
+    title_str = " ".join(str(title or "").strip().split()).upper()
+    unreadable_cjk = False
+    text_overflow = False
+
+    if hook_str:
+        h_font_p, ok_cjk = _resolve_font_for_text(hook_str, bold=True)
+        if not ok_cjk:
+            unreadable_cjk = True
+        h_words = hook_str.upper().split()
+        # Split cleanly into 2 balanced lines
+        if len(h_words) >= 4:
+            l1 = " ".join(h_words[:2])
+            l2 = " ".join(h_words[2:])
+            cand_lines = [l1, l2]
+        elif len(h_words) == 3:
+            cand_lines = [h_words[0], " ".join(h_words[1:])]
+        else:
+            cand_lines = [hook_str.upper()]
+        h_font = ImageFont.load_default()
+        for sz in range(92, 42, -4):
+            tf = ImageFont.truetype(h_font_p, sz) if os.path.exists(h_font_p) else ImageFont.load_default()
+            if all((tdraw.textbbox((0, 0), ln, font=tf, stroke_width=8)[2] - tdraw.textbbox((0, 0), ln, font=tf, stroke_width=8)[0]) <= max_hook_w for ln in cand_lines):
+                h_font = tf
+                break
+        for li, ln in enumerate(cand_lines):
+            bb = tdraw.textbbox((0, 0), ln, font=h_font, stroke_width=8)
+            if (bb[2] - bb[0]) > max_hook_w:
+                text_overflow = True
+            fill_col = (255, 255, 255, 255) if li == 0 and len(cand_lines) > 1 else (255, 214, 70, 255)
+            tdraw.text((x0, y_cur), ln, font=h_font, fill=fill_col, stroke_width=8, stroke_fill=(10, 6, 20, 255))
+            y_cur += (bb[3] - bb[1]) + 18
+        y_cur += 14
+
+    if title_str:
+        t_font_p, ok_cjk_t = _resolve_font_for_text(title_str, bold=True)
+        if not ok_cjk_t:
+            unreadable_cjk = True
+        t_font, t_lines = _fit_font_lines(tdraw, title_str, t_font_p, start_size=40, min_size=24, max_width=max_title_w, max_lines=2)
+        for ln in t_lines:
+            bb = tdraw.textbbox((0, 0), ln, font=t_font, stroke_width=4)
+            if (bb[2] - bb[0]) > max_title_w:
+                text_overflow = True
+            tdraw.text((x0, y_cur), ln, font=t_font, fill=(255, 255, 255, 255), stroke_width=4, stroke_fill=(10, 6, 20, 255))
+            y_cur += (bb[3] - bb[1]) + 10
+
+    if y_cur > SAFE_BOTTOM - 8:
+        text_overflow = True
+
+    canvas = Image.alpha_composite(canvas, text_ov)
+    canvas.convert("RGB").save(out_path, "JPEG", quality=92)
+    text_box = (x0, 1175, x0 + max_title_w, min(SAFE_BOTTOM - 8, y_cur))
+    meta = {
+        "style": "noir_hype_v4",
+        "has_frame": False,
+        "anilist_id": anilist_id,
+        "art_box": art_box,
+        "logo_box": logo_box,
+        "label_box": label_box,
+        "text_box": text_box,
+        "wolf_box": wolf_box,
+        "hook_text": hook_str,
+        "series_label": lbl_txt,
+        "title": title_str,
+        "unreadable_cjk": unreadable_cjk,
+        "text_overflow": text_overflow,
+    }
+    return out_path, meta
+
+
+def build_noir_hype_with_fallback(
+    cover_img,
+    out_path,
+    hook_text="",
+    title="",
+    series_label="HIDDEN GEM",
+    fact_badge="",
+    anilist_id=None,
+    expected_anilist_id=None,
+):
+    """Build Noir Hype thumbnail, auto-check it, fallback to simple art+K mark if needed, or skip fail-open."""
+    if cover_img is None:
+        print("[Cover] Skipped custom thumbnail: missing_art")
+        return None, False, ["missing_art"]
+    _, meta = build_noir_hype_cover(
+        cover_img,
+        out_path,
+        hook_text=hook_text,
+        title=title,
+        series_label=series_label,
+        fact_badge=fact_badge,
+        anilist_id=anilist_id,
+    )
+    ok, reasons = validate_noir_hype_thumbnail(
+        meta, cover_img=cover_img, expected_anilist_id=expected_anilist_id, actual_anilist_id=anilist_id
+    )
+    if ok:
+        return out_path, True, []
+    print(f"[Cover] Primary Noir Hype check failed ({reasons}); trying simple fallback...")
+    _, fb_meta = build_simple_cover_fallback(cover_img, out_path, anilist_id=anilist_id)
+    fb_ok, fb_reasons = validate_noir_hype_thumbnail(
+        fb_meta, cover_img=cover_img, expected_anilist_id=expected_anilist_id, actual_anilist_id=anilist_id
+    )
+    if fb_ok:
+        return out_path, True, reasons
+    print(f"[Cover] Fallback cover check also failed ({fb_reasons}); skipping custom thumbnail (video will still post).")
+    if os.path.exists(out_path):
+        try:
+            os.remove(out_path)
+        except Exception:
+            pass
+    return None, False, fb_reasons
+
+
+def build_fullbleed_cover(cover_img, out_path, hook_text="", title="", badge="", subtitle="", art_has_title=None, anilist_id=None):
+    """Compatibility wrapper: renders the single KomaVelt Noir Hype thumbnail with auto-validation & fallback."""
+    out_p, ok, _ = build_noir_hype_with_fallback(
+        cover_img,
+        out_path,
+        hook_text=hook_text,
+        title=title,
+        series_label="HIDDEN GEM",
+        fact_badge=badge,
+        anilist_id=anilist_id,
+    )
+    return out_p or out_path
+
+
+def fetch_official_media_visuals(media_obj, pool_imgs=None, max_extra=4):
+    """Fetch distinct official AniList banner/character portraits & Jikan pictures (no duplicate cover crops)."""
+    visuals = []
+    seen_sizes = set()
+    for idx, im in enumerate(pool_imgs or []):
+        if im is None:
+            continue
+        w, h = im.size
+        ratio_bucket = round(w / max(1, h), 2)
+        if idx > 0 and ratio_bucket < 1.0 and any(round(v["img"].size[0] / max(1, v["img"].size[1]), 2) == ratio_bucket for v in visuals):
+            continue
+        label = "Official Banner" if ratio_bucket >= 1.35 else "Official Key Visual"
+        visuals.append({"img": im, "label": label})
+        seen_sizes.add((w, h))
+
+    m_obj = media_obj or {}
+    extra_candidates = []
+    for node in ((m_obj.get("characters") or {}).get("nodes") or []):
+        img_url = ((node.get("image") or {}).get("large") or "").strip()
+        cname = ((node.get("name") or {}).get("full") or "").strip()
+        if img_url and "default.jpg" not in img_url:
+            extra_candidates.append((img_url, f"Character: {cname}" if cname else "Featured Character"))
+
+    id_mal = m_obj.get("idMal")
+    if id_mal and len(extra_candidates) < max_extra:
+        try:
+            req = urllib.request.Request(
+                f"https://api.jikan.moe/v4/anime/{int(id_mal)}/pictures",
+                headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                jdata = json.loads(resp.read().decode("utf-8", errors="replace"))
+            for pic in (jdata.get("data") or [])[:3]:
+                jpg_url = ((pic.get("jpg") or {}).get("large_image_url") or (pic.get("jpg") or {}).get("image_url") or "").strip()
+                if jpg_url:
+                    extra_candidates.append((jpg_url, "Official Visual"))
+        except Exception:
+            pass
+
+    added = 0
+    for url, lbl in extra_candidates:
+        if added >= max_extra:
+            break
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "KomaVelt-RSS-Bot/1.0"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                im = Image.open(io.BytesIO(resp.read())).convert("RGB")
+            if min(im.size) >= 180 and im.size not in seen_sizes:
+                visuals.append({"img": im, "label": lbl})
+                seen_sizes.add(im.size)
+                added += 1
+        except Exception:
+            pass
+    return visuals
+
+
+def _fit_complete_sentences(text, max_chars=130):
+    """Return text ending strictly at a complete sentence boundary (., !, or ?) within max_chars."""
+    clean = strip_editorial_notes(sanitize_text(text or ""))
+    if not clean:
+        return ""
+    if len(clean) <= max_chars:
+        return clean if clean[-1] in ".!?" else clean.rstrip(",;:-") + "."
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean) if s.strip()]
+    picked = ""
+    for sent in sentences:
+        cand = f"{picked} {sent}".strip() if picked else sent
+        if len(cand) <= max_chars:
+            picked = cand
+        else:
+            break
+    if picked and picked[-1] in ".!?":
+        return picked
+    # If even the first sentence exceeds max_chars, trim at clause boundary and end cleanly with '.'
+    sub = clean[:max_chars].rsplit(" ", 1)[0].rstrip(",;:-")
+    return (sub + ".") if sub else ""
+
+
+def build_reel_info_cards(
+    cover,
+    title,
+    genres,
+    score,
+    synopsis,
+    out_dir,
+    prefix="info",
+    media_label="ANIME",
+    media_obj=None,
+    extra_visuals=None,
+):
+    """Build genuinely distinct 1080x1920 visual & info cards (complete sentences, zero duplicate ending CTAs)."""
+    if cover is None or Image is None:
+        return []
+    os.makedirs(out_dir, exist_ok=True)
+    W, H = 1080, 1920
+    accent = (0, 200, 230, 255) if media_label == "DONGHUA" else (230, 30, 65, 255)
+    accent_soft = (0, 200, 230, 85) if media_label == "DONGHUA" else (230, 30, 65, 85)
+    out_paths = []
+    card_idx = 0
+
+    def _base_canvas(src_img):
+        bg = fit_cover_image(src_img, W, H, focal_x=0.5, focal_y=0.5).filter(ImageFilter.GaussianBlur(18))
+        overlay = Image.new("RGBA", (W, H), (8, 10, 18, 135))
+        return Image.alpha_composite(bg.convert("RGBA"), overlay)
+
+    def _draw_lower_safe_bar(draw, heading, body_text):
+        # Safe lower-left zone: x=70..900, y=1325..1505 (clear of captions y~1100..1280, YT buttons x>=920, YT title y>=1580)
+        draw.rounded_rectangle([70, 1325, 900, 1505], radius=22, fill=(14, 18, 30, 215), outline=accent, width=3)
+        h_font = load_font(28, bold=True)
+        b_font = load_font(30, bold=True)
+        draw.text((100, 1348), heading[:38], font=h_font, fill=(255, 213, 79, 255))
+        fitted_body = _fit_complete_sentences(body_text, max_chars=74)
+        wrapped = textwrap.wrap(fitted_body, width=38)[:2]
+        for li, line in enumerate(wrapped):
+            draw.text((100, 1396 + li * 42), line, font=b_font, fill=(240, 244, 252, 255))
+
+    # 1. Distinct official visual cards (banner / character portraits / Jikan pictures — skipping duplicate cover)
+    for vis in (extra_visuals or [])[1:4]:
+        img = vis.get("img")
+        lbl = str(vis.get("label") or "Official Visual")
+        if img is None:
+            continue
+        canvas = _base_canvas(img)
+        draw = ImageDraw.Draw(canvas)
+        is_wide = (img.size[0] / max(1, img.size[1])) >= 1.25
+        tw, th = (900, 520) if is_wide else (640, 760)
+        cx, cy = (W - tw) // 2, 430 if is_wide else 340
+        fitted = fit_cover_image(img, tw, th, focal_x=0.5, focal_y=0.35)
+        draw.rounded_rectangle([cx - 8, cy - 8, cx + tw + 8, cy + th + 8], radius=20, fill=accent_soft)
+        canvas.paste(fitted, (cx, cy))
+        _draw_lower_safe_bar(draw, lbl.upper(), f"{title} features {genres or media_label}.")
+        out_p = os.path.join(out_dir, f"{prefix}_vis_{card_idx}.jpg")
+        canvas.convert("RGB").save(out_p, "JPEG", quality=90)
+        out_paths.append(out_p)
+        card_idx += 1
+
+    m_obj = media_obj or {}
+    unreleased = is_unreleased_media(m_obj)
+    fmt = str(m_obj.get("format") or ("MOVIE" if media_label == "MOVIE" else "SERIES")).upper()
+    eps = None if unreleased else m_obj.get("episodes")
+    eff_score = None if unreleased else score
+    status = str(m_obj.get("status") or "FINISHED").replace("_", " ").title()
+    sd = m_obj.get("startDate") or {}
+    year = str(sd.get("year") or m_obj.get("seasonYear") or "")
+    studios = [s.get("name") for s in ((m_obj.get("studios") or {}).get("nodes") or []) if s.get("name")]
+    studio_str = studios[0] if studios else "Official Studio"
+
+    # 2. Info Card A: Story Premise (complete sentences only, official art behind)
+    canvas = _base_canvas(cover)
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle([80, 380, 1000, 960], radius=28, fill=(14, 18, 34, 195), outline=accent, width=3)
+    draw.text((125, 420), "STORY PREMISE", font=load_font(34, bold=True), fill=(255, 213, 79, 255))
+    premise_clean = _fit_complete_sentences(synopsis or f"{title} is a {genres or media_label} story.", max_chars=105)
+    syn_lines = textwrap.wrap(premise_clean, width=30)[:4]
+    syn_font = load_font(38, bold=True)
+    for li, line in enumerate(syn_lines):
+        draw.text((125, 495 + li * 62), line, font=syn_font, fill=(248, 250, 255, 255))
+    if genres:
+        draw.text((125, 865), f"{genres[:34]}", font=load_font(32, bold=True), fill=(125, 211, 252, 255))
+    _draw_lower_safe_bar(draw, f"{media_label} • {fmt}", f"Produced by {studio_str}" + (f" ({year})." if year else "."))
+    out_p = os.path.join(out_dir, f"{prefix}_info_{card_idx}.jpg")
+    canvas.convert("RGB").save(out_p, "JPEG", quality=90)
+    out_paths.append(out_p)
+    card_idx += 1
+
+    # 3. Info Card B: Quick Facts (at most 3 short facts, no duplicate CTA box)
+    canvas = _base_canvas(cover)
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle([80, 360, 1000, 1020], radius=28, fill=(10, 30, 46, 195), outline=(125, 211, 252, 255), width=3)
+    draw.text((125, 400), "QUICK FACTS", font=load_font(34, bold=True), fill=(125, 211, 252, 255))
+    ep_n = int(eps) if eps else 0
+    ep_key = "EPISODE" if ep_n == 1 else "EPISODES"
+    ep_val = "1 Episode" if ep_n == 1 else f"{ep_n} Episodes"
+    facts = [
+        ("FORMAT", fmt),
+        (ep_key if eps else "STATUS", ep_val if eps else status),
+        ("ANILIST SCORE" if eff_score else "STUDIO", f"{eff_score}% Rated" if eff_score else studio_str[:22]),
+    ][:3]
+    k_font = load_font(26, bold=True)
+    v_font = load_font(44, bold=True)
+    for fi, (fk, fv) in enumerate(facts):
+        fy = 475 + fi * 165
+        draw.rounded_rectangle([125, fy, 955, fy + 140], radius=18, fill=(24, 30, 50, 215))
+        draw.text((155, fy + 20), fk, font=k_font, fill=(148, 163, 184, 255))
+        draw.text((155, fy + 64), fv, font=v_font, fill=(255, 255, 255, 255))
+    out_p = os.path.join(out_dir, f"{prefix}_info_{card_idx}.jpg")
+    canvas.convert("RGB").save(out_p, "JPEG", quality=90)
+    out_paths.append(out_p)
+    card_idx += 1
+
+    # 4. Info Card C: Title & Rating Summary (clean visual card, ending CTA handled uniformly at t>=dur-2.0)
+    canvas = _base_canvas(cover)
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle([80, 390, 1000, 990], radius=28, fill=(32, 18, 34, 195), outline=(245, 180, 0, 255), width=3)
+    score_big = f"★ {eff_score}% ON ANILIST" if eff_score else f"{media_label} • {fmt}" + (f" ({year})" if year else "")
+    draw.text((125, 445), score_big, font=load_font(44, bold=True), fill=(255, 213, 79, 255))
+    draw.text((125, 550), title[:26], font=load_font(48, bold=True), fill=(255, 255, 255, 255))
+    draw.text((125, 660), f"{genres or media_label}"[:34], font=load_font(34, bold=True), fill=(186, 230, 253, 255))
+    out_p = os.path.join(out_dir, f"{prefix}_info_{card_idx}.jpg")
+    canvas.convert("RGB").save(out_p, "JPEG", quality=90)
+    out_paths.append(out_p)
+    return out_paths
 
 
 def generate_multicrop_cards(cover_images, out_dir, prefix="card", media_label="ANIME", target_count=6):
@@ -591,25 +1406,52 @@ def generate_multicrop_cards(cover_images, out_dir, prefix="card", media_label="
     if not cover_images or Image is None:
         return []
     os.makedirs(out_dir, exist_ok=True)
+    # Deduplicate identical/same-size duplicate URLs (e.g., coverImage.extraLarge vs coverImage.large)
+    unique_imgs = []
+    seen_dims = set()
+    for im in cover_images:
+        if im is None:
+            continue
+        w, h = im.size
+        ratio_bucket = round(w / max(1, h), 2)
+        if ratio_bucket in seen_dims and len(cover_images) > 1:
+            # Keep if significantly different resolution or aspect
+            if any(abs(im.size[0] - u.size[0]) < 80 and abs(im.size[1] - u.size[1]) < 80 for u in unique_imgs):
+                continue
+            # Also skip if it's just a downscaled copy of the exact same portrait poster
+            if ratio_bucket < 1.0 and any(round(u.size[0] / max(1, u.size[1]), 2) == ratio_bucket for u in unique_imgs):
+                continue
+        seen_dims.add(ratio_bucket)
+        unique_imgs.append(im)
+    if not unique_imgs:
+        unique_imgs = [im for im in cover_images if im is not None]
+
+    # (focal_x, focal_y, target_w, target_h, crop_box(x0, y0, x1, y1))
     focal_specs = [
-        (0.50, 0.35, 680, 740),
-        (0.50, 0.18, 760, 820),
-        (0.25, 0.42, 700, 780),
-        (0.75, 0.42, 700, 780),
-        (0.50, 0.65, 740, 800),
-        (0.50, 0.50, 820, 900),
+        (0.50, 0.35, 680, 740, (0.00, 0.00, 1.00, 1.00)),
+        (0.50, 0.20, 760, 820, (0.12, 0.02, 0.88, 0.62)),
+        (0.25, 0.42, 700, 780, (0.00, 0.12, 0.64, 0.82)),
+        (0.75, 0.42, 700, 780, (0.36, 0.12, 1.00, 0.82)),
+        (0.50, 0.68, 740, 800, (0.10, 0.34, 0.90, 0.98)),
+        (0.50, 0.50, 820, 900, (0.16, 0.16, 0.84, 0.84)),
     ]
     W, H = 1080, 1920
     glow_color = (0, 200, 230, 85) if media_label == "DONGHUA" else (230, 30, 65, 85)
     out_paths = []
     count = max(5, int(target_count))
     for idx in range(count):
-        src = cover_images[idx % len(cover_images)]
-        fx, fy, tw, th = focal_specs[idx % len(focal_specs)]
+        src = unique_imgs[idx % len(unique_imgs)]
+        fx, fy, tw, th, box = focal_specs[idx % len(focal_specs)]
+        sw, sh = src.size
+        x0 = int(round(sw * box[0]))
+        y0 = int(round(sh * box[1]))
+        x1 = max(x0 + 64, int(round(sw * box[2])))
+        y1 = max(y0 + 64, int(round(sh * box[3])))
+        region = src.crop((x0, y0, min(sw, x1), min(sh, y1)))
         bg = fit_cover_image(src, W, H, focal_x=fx, focal_y=fy).filter(ImageFilter.GaussianBlur(36))
         overlay = Image.new("RGBA", (W, H), (8, 10, 18, 205))
         canvas = Image.alpha_composite(bg.convert("RGBA"), overlay)
-        cropped = fit_cover_image(src, tw, th, focal_x=fx, focal_y=fy)
+        cropped = fit_cover_image(region, tw, th, focal_x=fx, focal_y=fy)
         cx = (W - tw) // 2
         cy = 340 - max(0, (th - 740) // 4)
         shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -830,16 +1672,19 @@ def create_reel_video(
     days_since_release=None,
     extra_slides=None,
     cover_frame_path=None,
+    item_id=None,
+    source_meta=None,
+    require_verified=True,
 ):
     """Render a 1080x1920 30fps reel with balanced 2.4-3.6s card swaps, KomaVelt branding, Gemini 3.8 voiceover,
     one-word SKILL.md captions, mood-matched Music/, ffmpeg micro-SFX, and -14 LUFS mastering.
     """
-    from short_voice_engine import synthesize_short_voiceover
+    from short_voice_engine import load_user_take, synthesize_short_voiceover
 
     fps = 30
     fade_dur = 0.25
-    has_cover_hold = bool(cover_frame_path and os.path.exists(cover_frame_path))
-    cover_hold = 0.15 if has_cover_hold else 0.0
+    has_cover_hold = False
+    cover_hold = 0.0
     base_dir = os.path.dirname(os.path.abspath(mp4_path)) or "."
     stem = os.path.splitext(os.path.basename(mp4_path))[0]
     voice_wav = os.path.join(base_dir, f"tmp_{stem}_voice.wav")
@@ -851,6 +1696,8 @@ def create_reel_video(
     wm_txt = os.path.join(base_dir, f"tmp_{stem}_wm.txt")
 
     try:
+        user_take = load_user_take(title=title, item_id=item_id)
+        recent_scripts = list((history or {}).get("_recent_scripts") or [])
         voice_info = synthesize_short_voiceover(
             title=format_display_title(title or "Top Pick"),
             genres=genres or "",
@@ -863,21 +1710,32 @@ def create_reel_video(
             release_date=release_date,
             is_upcoming=is_upcoming,
             days_since_release=days_since_release,
+            source_meta=source_meta,
+            recent_scripts=recent_scripts,
+            user_take=user_take,
+            require_fact_check=require_verified,
+            max_duration_sec=max(18.0, 22.0 - cover_hold),
         )
+        if require_verified and not voice_info:
+            print(f"[Reel] Skipping '{title}': script/fact-check/voiceover failed or Gemini quota exhausted.")
+            return None
 
         # Keep safe 0.35s trailing pad after last spoken word so final words/captions never clip
         if voice_info and os.path.exists(voice_wav):
             raw_last_word_end = float(voice_info.get("last_word_end") or voice_info["duration_sec"])
             last_word_end = raw_last_word_end + cover_hold
             total_dur = max(12.0, float(voice_info["duration_sec"]) + cover_hold, last_word_end + 0.35)
+            if total_dur > 22.0:
+                print(f"[Reel] Rejected '{title}': duration {total_dur:.2f}s exceeds 22.0s limit.")
+                return None
             if cover_hold > 0 and os.path.exists(ass_path):
                 _shift_ass_timestamps(ass_path, cover_hold)
         else:
             last_word_end = None
             total_dur = 12.0
 
-        # Decouple visual card pacing: evenly distribute (total_dur - cover_hold) across balanced 2.4s-3.6s cards
-        raw_schedule = compute_balanced_card_schedule(max(2.4, total_dur - cover_hold), target_card_sec=3.0, min_cards=5)
+        # Decouple visual card pacing: evenly distribute (total_dur - cover_hold) across <=3.0s cards without back-to-back repeats
+        raw_schedule = compute_balanced_card_schedule(max(2.4, total_dur - cover_hold), target_card_sec=2.5, min_cards=5)
         card_schedule = [(round(t0 + cover_hold, 3), d) for t0, d in raw_schedule]
         cut_times = [round(t0, 3) for t0, _ in card_schedule[1:]]
 
@@ -896,8 +1754,8 @@ def create_reel_video(
                     all_slides.append(sp)
 
         bgm = pick_bgm(genres=genres, history=history)
-        logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "Komavelt.png")
-        has_logo = os.path.exists(logo_path)
+        logo_path = _resolve_brand_asset("logo_mark.png") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "logo_mark.png")
+        has_logo = bool(logo_path and os.path.exists(logo_path))
 
         inputs = []
         for sp in all_slides:
@@ -917,7 +1775,12 @@ def create_reel_video(
         # Continuous 30fps Ken Burns on all slides (aspect-safe cover-crop) + balanced card swaps + brightness punch
         v_parts = []
         for s_idx in range(len(all_slides)):
-            if s_idx % 2 == 0:
+            if s_idx == 0:
+                zp = (
+                    f"zoompan=z='max(1.04,1.18-0.14*on/{slide_frames})':d={slide_frames}:"
+                    f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps}"
+                )
+            elif s_idx % 2 == 0:
                 zp = (
                     f"zoompan=z='min(zoom+0.0008,1.12)':d={slide_frames}:"
                     f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps}"
@@ -933,34 +1796,37 @@ def create_reel_video(
 
         cur_stream = "[v0]"
         if len(all_slides) > 1:
+            slide_windows = {}
             for slot_idx, (slot_t0, slot_dur) in enumerate(card_schedule[1:], start=1):
                 s_idx = slot_idx % len(all_slides)
                 if s_idx == 0:
                     continue
                 slot_t1 = round(min(total_dur, slot_t0 + slot_dur), 3)
-                out_lbl = f"[vm{slot_idx}]"
+                slide_windows.setdefault(s_idx, []).append(f"between(t,{slot_t0:.3f},{slot_t1:.3f})")
+            for s_idx, exprs in slide_windows.items():
+                out_lbl = f"[vm{s_idx}]"
+                enable_expr = "+".join(exprs)
                 v_parts.append(
-                    f"{cur_stream}[v{s_idx}]overlay=0:0:enable='between(t,{slot_t0:.3f},{slot_t1:.3f})'{out_lbl}"
+                    f"{cur_stream}[v{s_idx}]overlay=0:0:enable='{enable_expr}'{out_lbl}"
                 )
                 cur_stream = out_lbl
 
         v_parts.append(
-            f"{cur_stream}eq=brightness=0.08:enable='between(t,{cover_hold:.2f},{cover_hold + 0.15:.2f})+between(t,{turn_t:.2f},{turn_t + 0.15:.2f})'[vbase]"
+            f"{cur_stream}eq=brightness=0.08:contrast=1.06:enable='between(t,{cover_hold:.2f},{cover_hold + 0.16:.2f})+between(t,{turn_t:.2f},{turn_t + 0.16:.2f})'[vbase]"
         )
         v_chain = ";".join(v_parts)
 
         if logo_in is not None:
             logo_enable = f":enable='gte(t,{cover_hold:.2f})'" if cover_hold > 0 else ""
             v_chain += (
-                f";[{logo_in}:v]scale=96:-1,format=rgba,colorchannelmixer=aa=0.75[klogo];"
-                f"[vbase][klogo]overlay=W-w-44:145{logo_enable}:shortest=1[vbrand]"
+                f";[{logo_in}:v]scale=80:-1,format=rgba,colorchannelmixer=aa=0.75[klogo];"
+                f"[vbase][klogo]overlay=W-w-44:56{logo_enable}:shortest=1[vbrand]"
             )
             cur_v = "[vbrand]"
         else:
             cur_v = "[vbase]"
 
-        # Render 0-4.5s hook_banner at y=170 (after cover_hold), then switch cleanly to series_header + series_badge pill
-        # Top zone y=130..310 is reserved exclusively for this unified ffmpeg header + top-right K logo.
+        # Render 0-2.8s hook_banner at y=150 (below top-right K logo), then switch cleanly to series_header + series_badge pill
         script_meta = (voice_info or {}).get("script") or {}
         series_badge = str(script_meta.get("series_badge") or "").strip()
         series_header = format_display_title(str(script_meta.get("series_header") or title or "").strip())
@@ -972,43 +1838,66 @@ def create_reel_video(
 
         v_filters = []
         if hook_banner:
-            with open(hb_txt, "w", encoding="utf-8") as f:
-                f.write(hook_banner)
-            esc_hb = hb_txt.replace("\\", "/").replace(":", "\\:")
-            v_filters.append(
-                f"drawtext={font_opt}textfile='{esc_hb}':expansion=none:"
-                "fontsize=44:fontcolor=0xFFD54F:borderw=6:bordercolor=0x000000:"
-                f"x=(w-text_w)/2:y=180:enable='between(t,{cover_hold:.2f},{cover_hold + 4.5:.2f})'"
-            )
+            hb_lines = textwrap.wrap(hook_banner.replace("\n", " ").replace("\r", " ").strip(), width=24)[:2]
+            hb_font_size = 38 if sum(len(x) for x in hb_lines) <= 30 else 32
+            for li, hb_ln in enumerate(hb_lines):
+                hb_ln_path = os.path.join(base_dir, f"tmp_{stem}_hb_{li}.txt")
+                with open(hb_ln_path, "w", encoding="utf-8") as f:
+                    f.write(hb_ln.strip())
+                esc_hb = hb_ln_path.replace("\\", "/").replace(":", "\\:")
+                v_filters.append(
+                    f"drawtext={font_opt}textfile='{esc_hb}':expansion=none:"
+                    f"fontsize={hb_font_size}:fontcolor=0xFFD54F:borderw=6:bordercolor=0x000000:"
+                    "box=1:boxcolor=0x000000@0.62:boxborderw=10:"
+                    f"x=(w-text_w)/2:y={150 + li * (hb_font_size + 14)}:enable='between(t,{cover_hold:.2f},{cover_hold + 2.8:.2f})'"
+                )
         if series_badge:
             with open(sb_txt, "w", encoding="utf-8") as f:
-                f.write(series_badge)
+                f.write(series_badge.replace("\n", " ").replace("\r", " ").strip())
             esc_sb = sb_txt.replace("\\", "/").replace(":", "\\:")
             v_filters.append(
                 f"drawtext={font_opt}textfile='{esc_sb}':expansion=none:"
                 "fontsize=24:fontcolor=0xFFFFFF:borderw=3:bordercolor=0x000000:"
                 "box=1:boxcolor=0x00E5FF@0.30:boxborderw=10:"
-                f"x=(w-text_w)/2:y=135:enable='gte(t,{cover_hold + 4.5:.2f})'"
+                f"x=(w-text_w)/2:y=145:enable='gte(t,{cover_hold + 2.8:.2f})'"
             )
         if series_header:
-            sh_clean = series_header if len(series_header) <= 34 else series_header[:31].rstrip() + "..."
+            sh_clean = series_header.replace("\n", " ").replace("\r", " ").strip()
+            sh_font_size = 32 if len(sh_clean) <= 34 else (26 if len(sh_clean) <= 46 else 22)
             with open(sh_txt, "w", encoding="utf-8") as f:
                 f.write(sh_clean)
             esc_sh = sh_txt.replace("\\", "/").replace(":", "\\:")
-            sh_enable = f"gte(t,{cover_hold + 4.5:.2f})" if hook_banner else f"gte(t,{cover_hold:.2f})"
+            sh_enable = f"gte(t,{cover_hold + 2.8:.2f})" if hook_banner else f"gte(t,{cover_hold:.2f})"
             v_filters.append(
                 f"drawtext={font_opt}textfile='{esc_sh}':expansion=none:"
-                "fontsize=32:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
-                f"x=(w-text_w)/2:y=190:enable='{sh_enable}'"
+                f"fontsize={sh_font_size}:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
+                f"x=(w-text_w)/2:y=200:enable='{sh_enable}'"
+            )
+        end_screen_cta = str(script_meta.get("end_screen_cta") or "").replace("\n", " ").replace("\r", " ").strip()
+        if end_screen_cta and total_dur > 2.2:
+            es_lines = textwrap.wrap(end_screen_cta[:52], width=24)[:2]
+            t_cta0 = max(0.0, float(total_dur) - 2.0)
+            es_y0 = 1525 if len(es_lines) > 1 else 1545
+            for li, es_ln in enumerate(es_lines):
+                es_txt = os.path.join(base_dir, f"tmp_{stem}_endcta_{li}.txt")
+                with open(es_txt, "w", encoding="utf-8") as f:
+                    f.write(es_ln.strip())
+                esc_es = es_txt.replace("\\", "/").replace(":", "\\:")
+                v_filters.append(
+                    f"drawtext={font_opt}textfile='{esc_es}':expansion=none:"
+                    "fontsize=44:fontcolor=0xFFFFFF:borderw=5:bordercolor=0x000000:"
+                    "box=1:boxcolor=0x10131F@0.88:boxborderw=14:"
+                    f"x=(w-text_w)/2:y={es_y0 + li * 62}:enable='gte(t,{t_cta0:.2f})'"
+                )
+        if total_dur > 0.5:
+            v_filters.append("drawbox=x=0:y=h-12:w=iw:h=5:color=0xFFFFFF@0.16:t=fill")
+            v_filters.append(
+                f"drawbox=x=0:y=h-12:w='iw*min(1,t/{total_dur:.3f})':h=5:color=0x00E5FF@0.75:t=fill"
             )
 
         # Music-only fallback card: crisp high-contrast #F8FAFC text on dark #10131F card below y=1360 (never over header)
         if not voice_info and synopsis:
-            fb_card_txt = os.path.join(base_dir, f"tmp_{stem}_fbcard.txt")
-            wrapped_syn = "\n".join(textwrap.wrap(sanitize_text(synopsis), width=36)[:4])
-            with open(fb_card_txt, "w", encoding="utf-8") as f:
-                f.write(wrapped_syn)
-            esc_fb = fb_card_txt.replace("\\", "/").replace(":", "\\:")
+            fb_lines = textwrap.wrap(_fit_complete_sentences(synopsis, max_chars=125), width=36)[:4]
             fb_enable = f":enable='gte(t,{cover_hold:.2f})'" if cover_hold > 0 else ""
             v_filters.append(
                 f"drawbox=x=90:y=1400:w=900:h=240:color=0x10131F@0.92:t=fill{fb_enable}"
@@ -1016,11 +1905,16 @@ def create_reel_video(
             v_filters.append(
                 f"drawbox=x=90:y=1400:w=900:h=240:color=0x00C8E6@0.65:t=3{fb_enable}"
             )
-            v_filters.append(
-                f"drawtext={reg_font_opt}textfile='{esc_fb}':expansion=none:"
-                "fontsize=30:fontcolor=0xF8FAFC:line_spacing=12:"
-                f"x=(w-text_w)/2:y=1435{fb_enable}"
-            )
+            for li, fb_ln in enumerate(fb_lines):
+                fb_card_txt = os.path.join(base_dir, f"tmp_{stem}_fbcard_{li}.txt")
+                with open(fb_card_txt, "w", encoding="utf-8") as f:
+                    f.write(fb_ln.strip())
+                esc_fb = fb_card_txt.replace("\\", "/").replace(":", "\\:")
+                v_filters.append(
+                    f"drawtext={reg_font_opt}textfile='{esc_fb}':expansion=none:"
+                    "fontsize=30:fontcolor=0xF8FAFC:"
+                    f"x=(w-text_w)/2:y={1435 + li * 42}{fb_enable}"
+                )
 
         # Smooth drifting @KomaVeltMangaHub plain text watermark (alpha=0.23, x 16%-66%, y 27%-48%)
         with open(wm_txt, "w", encoding="utf-8") as f:
@@ -1053,7 +1947,7 @@ def create_reel_video(
 
         delay_ms = int(round(cover_hold * 1000))
         v_delay_filter = f"adelay={delay_ms}|{delay_ms}," if delay_ms > 0 else ""
-        fade_out_st = max(0.5, round(total_dur - 1.2, 2))
+        fade_out_st = max(0.5, round(total_dur - 0.8, 2))
         dip_expr = (
             f",volume=enable='between(t,{max(0.0, turn_t - 0.15):.2f},{min(total_dur, turn_t + 1.5):.2f})':volume=0.63"
             f",volume=enable='between(t,{max(0.0, cta_t - 0.15):.2f},{total_dur:.2f})':volume=0.63"
@@ -1070,7 +1964,7 @@ def create_reel_video(
                 a_chain = (
                     f"[{v_in}:a]{v_delay_filter}loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
-                    f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
+                    f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=0.8{dip_expr},"
                     f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
                     f"[{s_in}:a]aformat=channel_layouts=stereo,volume=0.13[sfxnorm];"
                     f"[vnorm][bgmnorm][sfxnorm]amix=inputs=3:duration=first:normalize=0,"
@@ -1080,7 +1974,7 @@ def create_reel_video(
                 a_chain = (
                     f"[{v_in}:a]{v_delay_filter}loudnorm=I=-14:TP=-1.5:LRA=3,apad=pad_dur=0.35,atrim=duration={total_dur},aformat=channel_layouts=stereo[vnorm];"
                     f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
-                    f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=1.2{dip_expr},"
+                    f"afade=t=in:st=0:d=0.3,afade=t=out:st={fade_out_st}:d=0.8{dip_expr},"
                     f"loudnorm=I=-30:TP=-3:LRA=5,aformat=channel_layouts=stereo[bgmnorm];"
                     f"[vnorm][bgmnorm]amix=inputs=2:duration=first:normalize=0,"
                     f"loudnorm=I=-14:TP=-1.0:LRA=3[a]"
@@ -1108,7 +2002,7 @@ def create_reel_video(
             inputs.extend(["-stream_loop", "-1", "-i", bgm])
             a_chain = (
                 f"[{b_in}:a]atrim=start={start_sec}:duration={total_dur},asetpts=PTS-STARTPTS,"
-                f"afade=t=in:st=0:d=0.4,afade=t=out:st={fade_out_st}:d=1.2,"
+                f"afade=t=in:st=0:d=0.4,afade=t=out:st={fade_out_st}:d=0.8,"
                 f"loudnorm=I=-14:TP=-1.0:LRA=3,aformat=channel_layouts=stereo[a]"
             )
         else:
@@ -1152,6 +2046,12 @@ def create_reel_video(
             if os.path.exists(mp4_path):
                 os.remove(mp4_path)
             raise QualityGateError("; ".join(qg_violations))
+        return {
+            "mp4_path": mp4_path,
+            "duration_sec": total_dur,
+            "script": (voice_info or {}).get("script") or {},
+            "fact_check": (voice_info or {}).get("fact_check") or {},
+        }
     finally:
         fb_card_txt = os.path.join(base_dir, f"tmp_{stem}_fbcard.txt")
         for tmp_p in (voice_wav, ass_path, sfx_wav, sb_txt, sh_txt, hb_txt, wm_txt, fb_card_txt):
@@ -1214,11 +2114,6 @@ def can_post_to_telegram(history, category="jp_anime", date_ist=None, item_id=No
     records = _get_telegram_day_records(history, date_ist)
 
     if len(records) >= TELEGRAM_TOTAL_DAILY_CAP:
-        return False
-
-    cat_cap = TELEGRAM_DAILY_CAP.get(cat, 1)
-    cat_count = sum(1 for r in records if r.get("category") == cat)
-    if cat_count >= cat_cap:
         return False
 
     if item_id is not None and any(
@@ -1595,8 +2490,11 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
   Page(page: $page, perPage: $perPage) {
     media(type: ANIME, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
       id
+      idMal
       format
       status
+      episodes
+      seasonYear
       startDate { year month day }
       countryOfOrigin
       title { english romaji }
@@ -1604,6 +2502,8 @@ query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
       description(asHtml: false)
       coverImage { extraLarge large }
       bannerImage
+      studios(isMain: true) { nodes { name } }
+      characters(perPage: 6, sort: ROLE) { nodes { name { full } image { large } } }
       genres
       averageScore
     }
@@ -1616,8 +2516,11 @@ query ($page: Int, $perPage: Int, $country: CountryCode, $gt: FuzzyDateInt, $lt:
   Page(page: $page, perPage: $perPage) {
     media(type: ANIME, format: MOVIE, countryOfOrigin: $country, startDate_greater: $gt, startDate_lesser: $lt, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) {
       id
+      idMal
       format
       status
+      episodes
+      seasonYear
       popularity
       startDate { year month day }
       countryOfOrigin
@@ -1626,6 +2529,8 @@ query ($page: Int, $perPage: Int, $country: CountryCode, $gt: FuzzyDateInt, $lt:
       description(asHtml: false)
       coverImage { extraLarge large }
       bannerImage
+      studios(isMain: true) { nodes { name } }
+      characters(perPage: 6, sort: ROLE) { nodes { name { full } image { large } } }
       genres
       averageScore
     }
@@ -1901,9 +2806,11 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
             print(f"[JP-Shorts] {mode_tag}: {(item.get('title') or {}).get('english') or (item.get('title') or {}).get('romaji')} ({rel_str}, id={mid})")
             break
 
+    candidate_pool = []
+    target_pool_size = max(count * 4, 8)
     for sort_by, start_page in sources:
         for offset in range(6):
-            if len(chosen) >= count:
+            if len(candidate_pool) >= target_pool_size:
                 break
             payload = json.dumps({
                 "query": JP_ANIME_QUERY,
@@ -1927,16 +2834,41 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
                 mid = item.get("id")
                 if mid and mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
                     seen.add(mid)
-                    chosen.append(item)
-                    if len(chosen) >= count:
+                    candidate_pool.append(item)
+                    if len(candidate_pool) >= target_pool_size:
                         break
+        if len(candidate_pool) >= target_pool_size:
+            break
+
+    try:
+        from short_voice_engine import select_series_with_gemini
+        blocked_titles = list(lock.get("raw_titles") or [])
+        while len(chosen) < count and candidate_pool:
+            picked = select_series_with_gemini(
+                candidate_pool,
+                category="jp_anime",
+                blocked_titles=blocked_titles,
+                today_ist=now_ist.strftime("%Y-%m-%d"),
+            )
+            if picked and picked in candidate_pool:
+                chosen.append(picked)
+                candidate_pool.remove(picked)
+                t_obj = picked.get("title") or {}
+                blocked_titles.append(str(t_obj.get("english") or t_obj.get("romaji") or ""))
+            else:
+                break
+    except Exception as err:
+        print(f"[JP-Shorts] Gemini title pick skipped: {err}")
+
+    for item in candidate_pool:
         if len(chosen) >= count:
             break
+        chosen.append(item)
     return chosen
 
 
 def prepare_daily_jp_anime_shorts(history):
-    """Ensure strictly up to 2 JP anime Shorts (countryOfOrigin == JP) are queued per IST day."""
+    """Ensure strictly up to 1 JP anime Short (countryOfOrigin == JP) is queued per IST day."""
     now_ist = get_ist_now()
     today_ist = now_ist.strftime("%Y-%m-%d")
     date_tag = now_ist.strftime("%Y%m%d")
@@ -1990,7 +2922,8 @@ def prepare_daily_jp_anime_shorts(history):
             continue
         title = sanitize_text(pick_english_friendly_title(m, fallback="Top Anime"))
         genres = sanitize_text(", ".join((m.get("genres") or ["Action", "Adventure"])[:3]))
-        score = m.get("averageScore") or 80
+        unreleased = is_unreleased_media(m)
+        score = None if unreleased else (m.get("averageScore") or 80)
         short_desc = clean_hook_sentence(m.get("description") or "", max_chars=155)
         cov_obj = m.get("coverImage") or {}
         candidate_urls = [u.strip() for u in (cov_obj.get("extraLarge"), cov_obj.get("large"), m.get("bannerImage")) if u and str(u).strip()]
@@ -2019,19 +2952,49 @@ def prepare_daily_jp_anime_shorts(history):
                 if not pool_imgs:
                     raise RuntimeError("No official artwork candidates could be downloaded")
                 cover = select_best_cover_image(pool_imgs, prefer_portrait=True) or pool_imgs[0]
-                build_fullbleed_cover(cover, cover_path)
-                cover_ok = os.path.exists(cover_path) and os.path.getsize(cover_path) > 0
+                is_mv = m.get("format") == "MOVIE"
+                series_lbl = derive_noir_hype_series_label(
+                    category="jp_anime",
+                    fmt=m.get("format") or "TV",
+                    status=m.get("status") or "",
+                    season_year=m.get("seasonYear") or (m.get("startDate") or {}).get("year"),
+                    title=title,
+                    episodes=m.get("episodes"),
+                )
+                fact_badge = sanitize_fact_badge(
+                    release_date=format_movie_release_date(m) if is_mv else "",
+                    episodes=None if unreleased else m.get("episodes"),
+                    score=score,
+                    is_unreleased=unreleased,
+                )
+                _, cover_ok, _ = build_noir_hype_with_fallback(
+                    cover,
+                    cover_path,
+                    hook_text="Is this worth watching?",
+                    title=title,
+                    series_label=series_lbl,
+                    fact_badge=fact_badge,
+                    anilist_id=m.get("id"),
+                    expected_anilist_id=m.get("id"),
+                )
                 if not reel_ok:
                     build_graphic(cover, title, genres, score, 1080, 1920, tmp_s1, media_label="ANIME")
-                    build_reel_slide2(cover, title, short_desc, tmp_s2, media_label="ANIME")
-                    extra_crop_paths = generate_multicrop_cards(
-                        pool_imgs,
+                    extra_visuals = fetch_official_media_visuals(m, pool_imgs=pool_imgs, max_extra=4)
+                    info_cards = build_reel_info_cards(
+                        cover,
+                        title,
+                        genres,
+                        score,
+                        short_desc,
                         REELS_DIR,
                         prefix=f"tmp_jp_{m['id']}",
                         media_label="ANIME",
-                        target_count=5,
+                        media_obj=m,
+                        extra_visuals=extra_visuals,
                     )
-                    create_reel_video(
+                    tmp_s2 = info_cards[0] if info_cards else tmp_s1
+                    extra_crop_paths = info_cards[1:] if len(info_cards) > 1 else []
+                    reel_res = create_reel_video(
                         tmp_s1,
                         tmp_s2,
                         reel_path,
@@ -2047,14 +3010,60 @@ def prepare_daily_jp_anime_shorts(history):
                         days_since_release=compute_days_since_release(m) if (m.get("format") == "MOVIE") else None,
                         extra_slides=extra_crop_paths,
                         cover_frame_path=cover_path if cover_ok else None,
+                        item_id=m["id"],
+                        source_meta=m,
+                        require_verified=True,
                     )
+                    if not reel_res or not os.path.exists(reel_path):
+                        print(f"[JP-Shorts] Skipping '{title}': reel generation/fact-check failed.")
+                        continue
+                    from social_publisher import verify_reel_visuals
+                    vqa_ok = verify_reel_visuals(reel_path, title=title)
+                    if not vqa_ok:
+                        print(f"[JP-Shorts] Vision QA failed for '{title}'; retrying once...")
+                        vqa_ok = verify_reel_visuals(reel_path, title=title)
+                    if not vqa_ok:
+                        print(f"[JP-Shorts] Vision QA failed/unchecked after retry for '{title}'; skipping video.")
+                        if os.path.exists(reel_path):
+                            os.remove(reel_path)
+                        continue
                     reel_ok = True
+                    script_meta = (reel_res or {}).get("script") or {}
+                    fc_meta = (reel_res or {}).get("fact_check") or {}
+                    hook_line = str(
+                        ((script_meta.get("beats") or [{}])[0] or {}).get("display_text")
+                        or script_meta.get("thumbnail_hook")
+                        or ""
+                    ).strip()
+                    if hook_line:
+                        _, cover_ok, _ = build_noir_hype_with_fallback(
+                            cover,
+                            cover_path,
+                            hook_text=hook_line,
+                            title=title,
+                            series_label=series_lbl,
+                            fact_badge=fact_badge,
+                            anilist_id=m.get("id"),
+                            expected_anilist_id=m.get("id"),
+                        )
+                        if cover_ok:
+                            from quality_gate import validate_cover_image
+                            cov_v = validate_cover_image(
+                                cover_path,
+                                cover_meta={"has_frame": False, "hook_text": hook_line, "series_label": series_lbl},
+                            )
+                            if cov_v:
+                                print(f"[JP-Shorts] Cover quality check warning for '{title}': {'; '.join(cov_v)}")
+                                cover_ok = False
             except Exception as err:
                 print(f"[JP-Shorts] Reel generation error for {title}: {err}")
+                script_meta, fc_meta = {}, {}
             finally:
                 for tmp_f in [tmp_s1, tmp_s2, *extra_crop_paths]:
                     if os.path.exists(tmp_f):
                         os.remove(tmp_f)
+        else:
+            script_meta, fc_meta = {}, {}
 
         if not reel_ok:
             continue
@@ -2063,6 +3072,11 @@ def prepare_daily_jp_anime_shorts(history):
             keep_covers.add(os.path.abspath(cover_path))
         history[str(m["id"])] = today_ist
         is_movie = m.get("format") == "MOVIE"
+        default_tags = "#anime #AnimeMovie #manga #komavelt #shorts" if is_movie else "#anime #manga #komavelt #shorts"
+        if script_meta.get("beats"):
+            rec_scripts = history.setdefault("_recent_scripts", [])
+            rec_scripts.append(f"{title}: " + " ".join(str(b.get("display_text") or "") for b in script_meta["beats"])[:220])
+            history["_recent_scripts"] = rec_scripts[-30:]
         today_list.append({
             "id": m["id"],
             "anilist_id": m["id"],
@@ -2073,12 +3087,19 @@ def prepare_daily_jp_anime_shorts(history):
             "category": "jp_anime",
             "countryOfOrigin": "JP",
             "title": title,
+            "youtube_title": script_meta.get("youtube_title") or "",
+            "youtube_description": script_meta.get("youtube_description") or "",
+            "verdict": script_meta.get("verdict") or "",
+            "where_to_start": script_meta.get("where_to_start") or "",
+            "script_beats": script_meta.get("beats") or [],
+            "fact_check": fc_meta,
+            "vision_qa": {"pass": True},
             "genres": genres,
             "score": score,
             "synopsis": short_desc,
             "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
             "watch_url": f"{SITE_URL}?anime={m['id']}&utm_source=social&utm_medium=daily_jp_anime",
-            "hashtags": "#anime #AnimeMovie #manga #komavelt #shorts" if is_movie else "#anime #manga #komavelt #shorts",
+            "hashtags": script_meta.get("hashtags") or default_tags,
             "reel_file": reel_path,
             "reel_url": f"{RAW_BASE}{REELS_DIR}/{reel_filename}",
             "cover_file": cover_path if cover_ok else "",
@@ -2126,7 +3147,7 @@ if __name__ == "__main__":
         build_rss(manga_list, history)
         generate_sitemap()
 
-        # Prepare strictly 2 JP anime Shorts (countryOfOrigin == JP) per IST day
+        # Prepare strictly 1 JP anime Short (countryOfOrigin == JP) per IST day
         prepare_daily_jp_anime_shorts(history)
 
         # Auto-rotate daily Donghua campaigns, generate strictly 1 CN Donghua Short & post to Telegram

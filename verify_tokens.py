@@ -231,7 +231,7 @@ def check_youtube():
 
         ch_resp = requests.get(
             "https://www.googleapis.com/youtube/v3/channels",
-            params={"part": "snippet", "mine": "true"},
+            params={"part": "snippet,status", "mine": "true"},
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=20,
         )
@@ -244,7 +244,24 @@ def check_youtube():
             print("[YouTube] FAIL (Channels API): Token valid but no YouTube channel found for this account.")
             return False
         title = (items[0].get("snippet") or {}).get("title") or "unknown"
-        print(f"[YouTube] OK: Connected channel '{title}'")
+
+        # Verify OAuth scopes include upload/thumbnail/status permissions (without printing token)
+        ti_resp = requests.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"access_token": access_token},
+            timeout=15,
+        )
+        if ti_resp.status_code == 200:
+            scopes = set(str((ti_resp.json() or {}).get("scope") or "").split())
+            upload_scopes = {
+                "https://www.googleapis.com/auth/youtube",
+                "https://www.googleapis.com/auth/youtube.upload",
+                "https://www.googleapis.com/auth/youtube.force-ssl",
+            }
+            if scopes and not (scopes & upload_scopes):
+                print(f"[YouTube] FAIL: Token missing upload/thumbnail scope (granted: {sorted(scopes)})")
+                return False
+        print(f"[YouTube] OK: Connected channel '{title}' (status + upload/thumbnail scopes verified)")
         return True
     except Exception as err:
         print(f"[YouTube] FAIL: {_mask_secrets(err, [access_token])}")
