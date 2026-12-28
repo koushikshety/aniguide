@@ -51,6 +51,32 @@
         "title": "Douluo Dalu Part 9 (Donghua)",
         "sent_at_ist": "2026-12-27T09:06:51.586555+05:30"
       }
+    ],
+    "2026-12-28": [
+      {
+        "date_ist": "2026-12-28",
+        "anilist_id": 30642,
+        "category": "jp_anime",
+        "message_id": 262,
+        "title": "Vinland Saga",
+        "sent_at_ist": "2026-12-28T16:26:28.347385+05:30"
+      },
+      {
+        "date_ist": "2026-12-28",
+        "anilist_id": 72451,
+        "category": "jp_anime",
+        "message_id": 263,
+        "title": "Horimiya",
+        "sent_at_ist": "2026-12-28T16:26:30.044396+05:30"
+      },
+      {
+        "date_ist": "2026-12-28",
+        "anilist_id": 86635,
+        "category": "jp_anime",
+        "message_id": 264,
+        "title": "Kaguya-sama: Love Is War",
+        "sent_at_ist": "2026-12-28T16:26:32.043972+05:30"
+      }
     ]
   },
   "85486": "2026-12-27",
@@ -149,11 +175,106 @@
         "youtube": true,
         "youtube_id": "oKW118-0SDE"
       }
+    ],
+    "2026-12-28": [
+      {
+        "id": 168104,
+        "anilist_id": 168104,
+        "format": "ONA",
+        "canonical_titles": [
+          "yi nian yongheng 3",
+          "a will eternal 3",
+          "3"
+        ],
+        "date": "2026-12-28",
+        "date_ist": "2026-12-28",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "A Will Eternal 3",
+        "youtube_title": "A Will Eternal 3 #Shorts",
+        "youtube_description": "The third season of Yi Nian Yongheng brings action, comedy, and fantasy. This completed ONA delivers solid fantasy action and comedy across its fifty nine finished episodes.",
+        "verdict": "This completed ONA delivers solid fantasy action and comedy across its fifty nine finished episodes.",
+        "where_to_start": "Start with the third season of Yi Nian Yongheng.",
+        "script_beats": [
+          {
+            "id": "hook",
+            "speech_metadata": {
+              "style": "confident storyteller voice, fast and punchy"
+            },
+            "display_text": "Should this be on your watchlist?",
+            "spoken_text": "Should this be on your watchlist?"
+          },
+          {
+            "id": "stakes",
+            "speech_metadata": {
+              "style": "warm, conversational, intrigued"
+            },
+            "display_text": "This ONA combines comedy and action.",
+            "spoken_text": "This ONA combines comedy and action."
+          },
+          {
+            "id": "escalation",
+            "speech_metadata": {
+              "style": "urgent, tense, curious"
+            },
+            "display_text": "The third season is fully finished.",
+            "spoken_text": "The third season is fully finished."
+          },
+          {
+            "id": "turn",
+            "speech_metadata": {
+              "style": "low, serious voice, building tension"
+            },
+            "display_text": "It delivers solid entertainment throughout.",
+            "spoken_text": "It delivers solid entertainment throughout."
+          },
+          {
+            "id": "closer",
+            "speech_metadata": {
+              "style": "crisp, confident, natural ending"
+            },
+            "display_text": "Would you watch this or skip it?",
+            "spoken_text": "Would you watch this or skip it?"
+          }
+        ],
+        "fact_check": {
+          "pass": true,
+          "checked": true,
+          "script_pass": true,
+          "hook_ok": true,
+          "question_ok": true,
+          "reason": "ok (recovered question->safe_plain:'Would you watch this or skip it?')",
+          "issues": [
+            "comment question not supported by source line: The source line only states 'The third season of Yi Nian Yongheng .' and contains no mention of fifty-nine finished episodes or watching them."
+          ],
+          "hook_source_line": "",
+          "question_source_line": ""
+        },
+        "vision_qa": {
+          "pass": true
+        },
+        "genres": "Action, Comedy, Fantasy",
+        "score": 80,
+        "synopsis": "The third season of Yi Nian Yongheng.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#AWillEternal #Donghua #Action #Comedy #Fantasy #Shorts",
+        "reel_file": "reels/donghua_168104_20261228.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_168104_20261228.mp4",
+        "cover_file": "reels/donghua_168104_20261228_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_168104_20261228_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "_recent_bgm": [
-    "bgm18.mp3",
-    "bgm17.mp3"
+    "bgm17.mp3",
+    "bgm6.mp3",
+    "bgm20.mp3"
   ],
   "216167": "2026-12-27",
   "172192": "2026-12-27",
@@ -189,7 +310,105 @@
         "youtube": false,
         "youtube_id": ""
       }
+    ],
+    "2026-12-28": [
+      {
+        "id": 168104,
+        "anilist_id": 168104,
+        "format": "ONA",
+        "canonical_titles": [
+          "yi nian yongheng 3",
+          "a will eternal 3",
+          "3"
+        ],
+        "date": "2026-12-28",
+        "date_ist": "2026-12-28",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "A Will Eternal 3",
+        "youtube_title": "A Will Eternal 3 #Shorts",
+        "youtube_description": "The third season of Yi Nian Yongheng brings action, comedy, and fantasy. This completed ONA delivers solid fantasy action and comedy across its fifty nine finished episodes.",
+        "verdict": "This completed ONA delivers solid fantasy action and comedy across its fifty nine finished episodes.",
+        "where_to_start": "Start with the third season of Yi Nian Yongheng.",
+        "script_beats": [
+          {
+            "id": "hook",
+            "speech_metadata": {
+              "style": "confident storyteller voice, fast and punchy"
+            },
+            "display_text": "Should this be on your watchlist?",
+            "spoken_text": "Should this be on your watchlist?"
+          },
+          {
+            "id": "stakes",
+            "speech_metadata": {
+              "style": "warm, conversational, intrigued"
+            },
+            "display_text": "This ONA combines comedy and action.",
+            "spoken_text": "This ONA combines comedy and action."
+          },
+          {
+            "id": "escalation",
+            "speech_metadata": {
+              "style": "urgent, tense, curious"
+            },
+            "display_text": "The third season is fully finished.",
+            "spoken_text": "The third season is fully finished."
+          },
+          {
+            "id": "turn",
+            "speech_metadata": {
+              "style": "low, serious voice, building tension"
+            },
+            "display_text": "It delivers solid entertainment throughout.",
+            "spoken_text": "It delivers solid entertainment throughout."
+          },
+          {
+            "id": "closer",
+            "speech_metadata": {
+              "style": "crisp, confident, natural ending"
+            },
+            "display_text": "Would you watch this or skip it?",
+            "spoken_text": "Would you watch this or skip it?"
+          }
+        ],
+        "fact_check": {
+          "pass": true,
+          "checked": true,
+          "script_pass": true,
+          "hook_ok": true,
+          "question_ok": true,
+          "reason": "ok (recovered question->safe_plain:'Would you watch this or skip it?')",
+          "issues": [
+            "comment question not supported by source line: The source line only states 'The third season of Yi Nian Yongheng .' and contains no mention of fifty-nine finished episodes or watching them."
+          ],
+          "hook_source_line": "",
+          "question_source_line": ""
+        },
+        "vision_qa": {
+          "pass": true
+        },
+        "genres": "Action, Comedy, Fantasy",
+        "score": 80,
+        "synopsis": "The third season of Yi Nian Yongheng.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#AWillEternal #Donghua #Action #Comedy #Fantasy #Shorts",
+        "reel_file": "reels/donghua_168104_20261228.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_168104_20261228.mp4",
+        "cover_file": "reels/donghua_168104_20261228_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_168104_20261228_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
-  "134168": "2026-12-27"
+  "134168": "2026-12-27",
+  "30642": "2026-12-28",
+  "72451": "2026-12-28",
+  "86635": "2026-12-28",
+  "168104": "2026-12-28"
 }
