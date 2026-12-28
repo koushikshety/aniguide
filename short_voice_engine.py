@@ -1280,7 +1280,7 @@ def fact_check_script(
     }
 
 
-SAFE_FALLBACK_HOOK = "Should you start this tonight?"
+SAFE_FALLBACK_HOOK = "Should this be on your watchlist?"
 SAFE_FALLBACK_QUESTION = "Would you watch this or skip it?"
 
 
