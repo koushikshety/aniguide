@@ -785,19 +785,22 @@ def sanitize_fact_badge(badge_text="", release_date="", episodes=None, score=Non
     return cand[:24]
 
 
-def _condense_hook_for_thumbnail(hook_text, max_words=6):
-    """Return a complete 3-6 word question ending in '?' without ever cutting a sentence mid-way."""
+def _condense_hook_for_thumbnail(hook_text, max_words=5):
+    """Return a crisp 2-5 word screen_text hook without cutting mid-phrase."""
     raw = " ".join(str(hook_text or "").strip().split())
     if raw:
+        words = [w for w in raw.split() if w]
+        if 2 <= len(words) <= max_words:
+            return raw
         for sent in re.split(r"(?<=[.!?])\s+", raw):
             s = sent.strip()
-            words = [w for w in s.split() if w]
-            if s.endswith("?") and 3 <= len(words) <= max_words:
+            s_words = [w for w in s.split() if w]
+            if 2 <= len(s_words) <= max_words:
                 return s
-        words = [w for w in raw.split() if w]
-        if raw.endswith("?") and 3 <= len(words) <= max_words:
-            return raw
-    return "IS THIS WORTH WATCHING?"
+        if len(words) > max_words:
+            return " ".join(words[:max_words])
+        return raw
+    return "WORTH WATCHING?"
 
 
 def _draw_noir_hype_background(src, W=1080, H=1920):
@@ -879,7 +882,7 @@ def validate_noir_hype_thumbnail(
     hook_txt = str(meta.get("hook_text") or "").strip()
     if meta.get("style") != "simple_fallback":
         h_words = [w for w in hook_txt.split() if w]
-        if not hook_txt.endswith("?") or not (3 <= len(h_words) <= 6):
+        if not (2 <= len(h_words) <= 6):
             reasons.append(f"invalid_thumbnail_hook:{hook_txt!r}")
 
     for key in ("logo_box", "label_box", "text_box", "wolf_box"):

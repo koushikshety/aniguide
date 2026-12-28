@@ -1,0 +1,413 @@
+[
+  {
+    "title": "Heaven Official's Blessing",
+    "media_id": 113260,
+    "media_label": "DONGHUA",
+    "status": "FINISHED",
+    "synopsis": "Xie Lian, the crown prince of Xian Le Kingdom, successfully ascends to Heaven during his third trial in spite of successive demotions. However, he accidentally breaks the Gold Palace of heavenly officials. With no human worshiping him, Xie Lian has to descend to the secular world to exorcise ghosts, which may help him sustain his divinity. (Source: Funimation)",
+    "calls_total_for_item": 9,
+    "calls_breakdown": [
+      {
+        "tag": "Script",
+        "calls_made": 3,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudge",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "ClaimVerifyBatch",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudgeRetry",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudge",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "ClaimVerifyBatch",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "FactCheck",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      }
+    ],
+    "models_used": [
+      "gemini-3.5-flash-lite"
+    ],
+    "candidates": [
+      {
+        "index": 1,
+        "archetype_id": "humiliation_reversal",
+        "spoken_hook": "Xie Lian successfully ascends to Heaven during his third trial despite demotions.",
+        "screen_text": "Third trial ascend",
+        "entity_named": "Xie Lian",
+        "source_line": "Xie Lian, the crown prince of Xian Le Kingdom, successfully ascends to Heaven during his third trial in spite of successive demotions.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 65
+      },
+      {
+        "index": 2,
+        "archetype_id": "fatal_cost",
+        "spoken_hook": "He accidentally breaks the Gold Palace of heavenly officials.",
+        "screen_text": "Breaks Gold Palace",
+        "entity_named": "Gold Palace",
+        "source_line": "However, he accidentally breaks the Gold Palace of heavenly officials.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 90
+      },
+      {
+        "index": 3,
+        "archetype_id": "realm_gap",
+        "spoken_hook": "Xie Lian descends to the secular world to exorcise ghosts.",
+        "screen_text": "Descend for ghosts",
+        "entity_named": "Xie Lian",
+        "source_line": "With no human worshiping him, Xie Lian has to descend to the secular world to exorcise ghosts, which may help him sustain his divinity.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 80
+      },
+      {
+        "index": 4,
+        "archetype_id": "forbidden_price",
+        "spoken_hook": "With no human worshiping him he must sustain his divinity.",
+        "screen_text": "Sustain divinity",
+        "entity_named": "Heaven",
+        "source_line": "With no human worshiping him, Xie Lian has to descend to the secular world to exorcise ghosts, which may help him sustain his divinity.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      },
+      {
+        "index": 5,
+        "archetype_id": "secret_identity",
+        "spoken_hook": "Crown prince Xie Lian of Xian Le Kingdom faces successive demotions.",
+        "screen_text": "Crown prince demoted",
+        "entity_named": "Xian Le Kingdom",
+        "source_line": "Xie Lian, the crown prince of Xian Le Kingdom, successfully ascends to Heaven during his third trial in spite of successive demotions.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      }
+    ],
+    "hook_judge": null,
+    "fact_check": {
+      "pass": false,
+      "checked": true,
+      "script_pass": false,
+      "hook_ok": false,
+      "question_ok": true,
+      "reason": "Rule 6 violation: Beat 1 (First Line), Thumbnail Hook, and On-screen Hook must be the exact same natural 3-6 word question ending in '?', which they are not (they are statements, not questions ending in '?').",
+      "issues": [
+        "Thumbnail Hook, On-screen Hook, and Beat 1 are statements rather than a 3-6 word question ending in '?'."
+      ],
+      "hook_source_line": "",
+      "question_source_line": ""
+    },
+    "final_hook": null,
+    "final_screen_text": null,
+    "backup_used": null,
+    "script_succeeded": false
+  },
+  {
+    "title": "Welcome to Demon School! Iruma-kun Movie",
+    "media_id": 217427,
+    "media_label": "ANIME",
+    "status": "NOT_YET_RELEASED",
+    "synopsis": "A theatrical anime for Mairimashita! Iruma-kun. Note: Title and relations are provisional and subject to change.",
+    "calls_total_for_item": 8,
+    "calls_breakdown": [
+      {
+        "tag": "Script",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudge",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "ClaimVerifyBatch",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudgeRetry",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudge",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "ClaimVerifyBatch",
+        "calls_made": 2,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "FactCheck",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      }
+    ],
+    "models_used": [
+      "gemini-3.5-flash-lite"
+    ],
+    "candidates": [
+      {
+        "index": 1,
+        "archetype_id": "hidden_foreshadow",
+        "spoken_hook": "A provisional title hints at major cinematic changes ahead.",
+        "screen_text": "PROVISIONAL TITLE",
+        "entity_named": "Welcome to Demon School! Iruma-kun Movie",
+        "source_line": "Note: Title and relations are provisional and subject to change.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      },
+      {
+        "index": 2,
+        "archetype_id": "power_contradiction",
+        "spoken_hook": "Comedy meets supernatural fantasy in a brand new movie format.",
+        "screen_text": "MOVIE FORMAT",
+        "entity_named": "Welcome to Demon School! Iruma-kun Movie",
+        "source_line": "Format: MOVIE",
+        "in_source_data": true,
+        "in_synopsis": false,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      },
+      {
+        "index": 3,
+        "archetype_id": "consequence_first",
+        "spoken_hook": "Unreleased status means the 2027 theatrical release is coming.",
+        "screen_text": "2027 RELEASE",
+        "entity_named": "Welcome to Demon School! Iruma-kun Movie",
+        "source_line": "Status: NOT_YET_RELEASED",
+        "in_source_data": true,
+        "in_synopsis": false,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      },
+      {
+        "index": 4,
+        "archetype_id": "dark_truth",
+        "spoken_hook": "Theatrical anime brings the supernatural comedy series to cinemas.",
+        "screen_text": "THEATRICAL ANIME",
+        "entity_named": "Welcome to Demon School! Iruma-kun Movie",
+        "source_line": "Synopsis: A theatrical anime for Mairimashita! Iruma-kun.",
+        "in_source_data": true,
+        "in_synopsis": false,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      }
+    ],
+    "hook_judge": null,
+    "fact_check": {
+      "pass": false,
+      "checked": true,
+      "script_pass": false,
+      "hook_ok": false,
+      "question_ok": true,
+      "reason": "Rule 6 violation: Beat 1 (First Line), Thumbnail Hook, and On-screen Hook are NOT questions ending in '?' and do not match the required format.",
+      "issues": [
+        "Thumbnail Hook, On-screen Hook, and Beat 1 are statements instead of questions ending in '?'."
+      ],
+      "hook_source_line": "",
+      "question_source_line": ""
+    },
+    "final_hook": null,
+    "final_screen_text": null,
+    "backup_used": null,
+    "script_succeeded": false
+  },
+  {
+    "title": "The Daily Life of the Immortal King Season 3",
+    "media_id": 141852,
+    "media_label": "DONGHUA",
+    "status": "FINISHED",
+    "synopsis": "He killed the Demon King Swallow Sky Clam when he was six years old. Wang Ling, an omnipotent agriculture wizard, had to conceal his strength in order to exist amid a bunch of common cultivators. This young man is not concerned with the things that regular people are: money, magic, magic weapons, and reputation. He will continue to pursue the crisp noodles despite the affection of his wealthy daughter Sun Rong, the sharpshooter of the top murderer of the dark stream, and the unbroken discussion of his parents. (Source: Bilibili)",
+    "calls_total_for_item": 8,
+    "calls_breakdown": [
+      {
+        "tag": "Script",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudge",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.5-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "ClaimVerifyBatch",
+        "calls_made": 2,
+        "sticky_model": "gemini-3.1-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudgeRetry",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.1-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "HookJudge",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.1-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "ClaimVerifyBatch",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.1-flash-lite",
+        "ok": true
+      },
+      {
+        "tag": "FactCheck",
+        "calls_made": 1,
+        "sticky_model": "gemini-3.1-flash-lite",
+        "ok": true
+      }
+    ],
+    "models_used": [
+      "gemini-3.1-flash-lite",
+      "gemini-3.5-flash-lite"
+    ],
+    "candidates": [
+      {
+        "index": 1,
+        "archetype_id": "secret_identity",
+        "spoken_hook": "Why did a six year old slayer hide his might?",
+        "screen_text": "Why hide his might?",
+        "entity_named": "Demon King Swallow Sky Clam",
+        "source_line": "He killed the Demon King Swallow Sky Clam when he was six years old. Wang Ling, an omnipotent agriculture wizard, had to conceal his strength in order to exist amid a bunch of common cultivators.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": false,
+        "hm_rejection_reasons": [
+          "screen_text overlaps spoken_hook (4 words)"
+        ],
+        "hm_deterministic_score": null
+      },
+      {
+        "index": 2,
+        "archetype_id": "realm_gap",
+        "spoken_hook": "How does an omnipotent wizard survive common cultivators?",
+        "screen_text": "Omnipotent wizard hidden",
+        "entity_named": "Wang Ling",
+        "source_line": "Wang Ling, an omnipotent agriculture wizard, had to conceal his strength in order to exist amid a bunch of common cultivators.",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      },
+      {
+        "index": 3,
+        "archetype_id": "forbidden_price",
+        "spoken_hook": "Can crisp noodles beat wealthy daughter affection?",
+        "screen_text": "Crisp noodles over wealth",
+        "entity_named": "Sun Rong",
+        "source_line": "He will continue to pursue the crisp noodles despite the affection of his wealthy daughter Sun Rong...",
+        "in_source_data": true,
+        "in_synopsis": true,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 35
+      },
+      {
+        "index": 4,
+        "archetype_id": "humiliation_reversal",
+        "spoken_hook": "What drives a legendary slayer to eat snacks?",
+        "screen_text": "Snacks over glory",
+        "entity_named": "Wang Ling",
+        "source_line": "He killed the Demon King Swallow Sky Clam when he was six years old... He will continue to pursue the crisp noodles...",
+        "in_source_data": false,
+        "in_synopsis": false,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 50
+      },
+      {
+        "index": 5,
+        "archetype_id": "secret_identity",
+        "spoken_hook": "Who ignores dark stream murderers for snacks?",
+        "screen_text": "Ignoring dark stream",
+        "entity_named": "Sun Rong",
+        "source_line": "...the sharpshooter of the top murderer of the dark stream... He will continue to pursue the crisp noodles...",
+        "in_source_data": false,
+        "in_synopsis": false,
+        "hm_valid": true,
+        "hm_rejection_reasons": [],
+        "hm_deterministic_score": 35
+      }
+    ],
+    "hook_judge": null,
+    "fact_check": {
+      "pass": false,
+      "checked": true,
+      "script_pass": false,
+      "hook_ok": false,
+      "question_ok": true,
+      "reason": "The hook 'Can an immortal hide power?' is not a verbatim line from the source data, and the script fails the requirement that the hook must be an exact line from the source data.",
+      "issues": [
+        "The hook 'Can an immortal hide power?' is not present in the source data.",
+        "The hook does not match the source data verbatim as required by rule 6."
+      ],
+      "hook_source_line": "",
+      "question_source_line": ""
+    },
+    "final_hook": null,
+    "final_screen_text": null,
+    "backup_used": null,
+    "script_succeeded": false
+  }
+]

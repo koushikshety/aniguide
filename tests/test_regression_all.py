@@ -1328,6 +1328,231 @@ class TestAniguideRegressionAll(unittest.TestCase):
         art_step = next(s for s in steps if str(s.get("uses") or "").startswith("actions/upload-artifact@"))
         self.assertEqual(str(art_step.get("if") or "").strip(), "always()")
 
+    def test_dry_run_results_offline_hook_master_fixes(self) -> None:
+        """Offline tests using dry_run_results.json: none of the 3 titles may be skipped because of a hook."""
+        import json
+        import tempfile
+        import generate_rss
+        import hook_master
+        import quality_gate
+        import short_voice_engine
+
+        dry_path = Path(__file__).resolve().parent / "dry_run_results.json"
+        dry_items = json.loads(dry_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(dry_items), 3)
+
+        rules = hook_master.load_hook_rules(ROOT / "hook_rules.json")
+
+        # 1. Archetype rejection (Heaven Official's Blessing: 'fatal_cost' not in cn_donghua)
+        hob = dry_items[0]
+        allowed_cn = hook_master.pick_allowed_archetypes(rules, [], "cn_donghua")
+        ok_bad_arch, reasons_arch = hook_master.validate_candidate(
+            hob["candidates"][1],
+            rules,
+            history=[],
+            allowed_archetypes=allowed_cn,
+            synopsis=hob["synopsis"],
+        )
+        self.assertFalse(ok_bad_arch)
+        self.assertTrue(any("archetype_id" in r for r in reasons_arch))
+        ranked_hob = hook_master.rank_candidates(
+            hob["candidates"], rules, history=[], allowed_archetypes=allowed_cn, synopsis=hob["synopsis"]
+        )
+        self.assertTrue(all(c["archetype_id"] in allowed_cn for c in ranked_hob))
+        self.assertGreaterEqual(len(ranked_hob), 3)
+
+        # 2. Thin synopsis & metadata source_line rejection (Iruma-kun Movie)
+        iruma = dry_items[1]
+        self.assertTrue(hook_master.is_synopsis_too_thin(iruma["synopsis"]))
+        allowed_jp = hook_master.pick_allowed_archetypes(rules, [], "jp_anime")
+        for meta_cand in iruma["candidates"][1:]:
+            ok_meta, reasons_meta = hook_master.validate_candidate(
+                meta_cand, rules, history=[], allowed_archetypes=allowed_jp, synopsis=iruma["synopsis"]
+            )
+            self.assertFalse(ok_meta, f"Expected metadata source_line rejection for {meta_cand['source_line']!r}")
+        self.assertEqual(
+            hook_master.rank_candidates(
+                iruma["candidates"], rules, history=[], allowed_archetypes=allowed_jp, synopsis=iruma["synopsis"]
+            ),
+            [],
+        )
+
+        # 3. Ellipsis '...' source_line rejection (Immortal King S3)
+        ik3 = dry_items[2]
+        self.assertFalse(hook_master.is_synopsis_too_thin(ik3["synopsis"]))
+        for ell_idx in (2, 3, 4):
+            ok_ell, reasons_ell = hook_master.validate_candidate(
+                ik3["candidates"][ell_idx], rules, history=[], allowed_archetypes=allowed_cn, synopsis=ik3["synopsis"]
+            )
+            self.assertFalse(ok_ell, f"Expected ellipsis rejection for candidate {ell_idx + 1}: {reasons_ell}")
+        ranked_ik3 = hook_master.rank_candidates(
+            ik3["candidates"], rules, history=[], allowed_archetypes=allowed_cn, synopsis=ik3["synopsis"]
+        )
+        self.assertEqual(len(ranked_ik3), 1)
+        self.assertEqual(ranked_ik3[0]["archetype_id"], "realm_gap")
+
+        # 4. Run all 3 titles offline through generate_and_fact_check_script; NONE may be skipped due to a hook
+        with tempfile.TemporaryDirectory() as td:
+            tmp_hist = Path(td) / "hook_history.json"
+            tmp_hist.write_text("[]", encoding="utf-8")
+
+            for item in dry_items:
+                title = item["title"]
+                synopsis = item["synopsis"]
+                is_upcoming = item["status"] == "NOT_YET_RELEASED"
+                is_movie = item["title"].lower().endswith("movie")
+                raw_cands = [
+                    {
+                        "archetype_id": c["archetype_id"],
+                        "spoken_hook": c["spoken_hook"],
+                        "screen_text": c["screen_text"],
+                        "entity_named": c["entity_named"],
+                        "source_line": c["source_line"],
+                    }
+                    for c in item["candidates"]
+                ]
+
+                def _offline_gemini(prompt, *, _item=item, _raw=raw_cands, **kwargs):
+                    if "ITEMS:" in prompt:
+                        items = json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])
+                        return {"results": [{"id": it["id"], "supported": True, "reason": "ok"} for it in items]}
+                    if "HOOK CANDIDATES" in prompt:
+                        # Omit 'index' on purpose and test non-empty source_line preservation
+                        return {
+                            "hooks": [{"valid": True, "source_line": "", "score": 9, "reason": "strong"} for _ in range(3)],
+                            "questions": [{"index": 0, "valid": True, "source_line": _item["synopsis"], "score": 9, "reason": "ok"}],
+                        }
+                    if "SCRIPT TO CHECK:" in prompt:
+                        # Simulate old buggy FC response: hook_ok=False + script_pass=False citing hook only
+                        return {
+                            "pass": False,
+                            "script_pass": False,
+                            "hook_ok": False,
+                            "question_ok": True,
+                            "reason": _item["fact_check"]["reason"],
+                            "issues": list(_item["fact_check"]["issues"]),
+                        }
+                    return {
+                        "hook_master_candidates": _raw,
+                        "question_candidates": ["Would you watch this series or skip it?"],
+                        "hook_pattern": _raw[0]["archetype_id"],
+                        "verdict": "Watch it if you enjoy this genre.",
+                        "where_to_start": "Episode 1",
+                        "youtube_title": f"{_item['title'][:45]} #Shorts",
+                        "youtube_description": "Grounded summary from synopsis.",
+                        "beats": [
+                            {"id": "hook", "style": "confident", "display_text": _raw[0]["spoken_hook"]},
+                            {"id": "stakes", "style": "warm", "display_text": "The stakes rise fast from the very first episode."},
+                            {"id": "escalation", "style": "tense", "display_text": "Every faction around them starts closing in quickly."},
+                            {"id": "turn", "style": "serious", "display_text": "Watch it if you enjoy this genre, starting at Episode 1."},
+                            {"id": "closer", "style": "crisp", "display_text": "Would you watch this series or skip it?"},
+                        ],
+                    }
+
+                with (
+                    mock.patch.object(hook_master, "DEFAULT_HISTORY_PATH", tmp_hist),
+                    mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+                    mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_offline_gemini),
+                ):
+                    sc_out, fc_out = short_voice_engine.generate_and_fact_check_script(
+                        title=title,
+                        genres="Action, Fantasy",
+                        score=None if is_upcoming else 82,
+                        synopsis=synopsis,
+                        media_label=item["media_label"],
+                        is_movie=is_movie,
+                        is_upcoming=is_upcoming,
+                        source_meta={"format": "MOVIE" if is_movie else "TV", "status": item["status"]},
+                    )
+                self.assertIsNotNone(sc_out, f"Title '{title}' must NOT be skipped due to a hook!")
+                self.assertTrue(fc_out["pass"], f"Expected fact-check recovery for '{title}': {fc_out}")
+                self.assertTrue(fc_out["script_pass"])
+                # Beat 1 is spoken_hook (or SAFE_FALLBACK_HOOK for thin synopsis), thumbnail & banner are screen_text
+                self.assertEqual(sc_out["thumbnail_hook"], sc_out["hook_banner"])
+                self.assertEqual(sc_out["thumbnail_hook"], sc_out["thumbnail_hook"].upper())
+                if hook_master.is_synopsis_too_thin(synopsis):
+                    self.assertEqual(sc_out["beats"][0]["display_text"], short_voice_engine.SAFE_FALLBACK_HOOK)
+                    self.assertEqual(sc_out["thumbnail_hook"], short_voice_engine.SAFE_FALLBACK_SCREEN_TEXT)
+                else:
+                    self.assertNotEqual(sc_out["beats"][0]["display_text"].upper(), sc_out["thumbnail_hook"])
+                # Screen text (statement or question, 2-5 words) passes thumbnail condenser without forcing '?'
+                condensed = generate_rss._condense_hook_for_thumbnail(sc_out["thumbnail_hook"])
+                self.assertTrue(2 <= len(condensed.split()) <= 5)
+
+        # 5. Judge retry follows Hook Master rules & passes the same gate (rejecting invalid archetype & '...')
+        retry_calls = {"retry": 0}
+        ik3_syn = ik3["synopsis"]
+        valid_retry_src = "Wang Ling, an omnipotent agriculture wizard, had to conceal his strength in order to exist amid a bunch of common cultivators."
+
+        def _offline_retry_flow(prompt, **kwargs):
+            if "ITEMS:" in prompt:
+                items = json.loads(prompt.split("ITEMS:\n", 1)[1].split("\n\nRULES:", 1)[0])
+                return {"results": [{"id": it["id"], "supported": True, "reason": "ok"} for it in items]}
+            if "Write stronger replacements" in prompt:
+                retry_calls["retry"] += 1
+                self.assertIn("hook_master_candidates", prompt)
+                return {
+                    "hook_master_candidates": [
+                        {
+                            "archetype_id": "invalid_archetype",
+                            "spoken_hook": "Wang Ling conceals his omnipotent power from ordinary cultivators.",
+                            "screen_text": "HIDDEN POWER",
+                            "entity_named": "Wang Ling",
+                            "source_line": valid_retry_src,
+                        },
+                        {
+                            "archetype_id": "realm_gap",
+                            "spoken_hook": "Wang Ling hides omnipotent strength among common cultivators every day.",
+                            "screen_text": "OMNIPOTENT WIZARD HIDDEN",
+                            "entity_named": "Wang Ling",
+                            "source_line": valid_retry_src,
+                        },
+                    ],
+                    "question_candidates": ["Would you hide that power or show it?"],
+                }
+            if "HOOK CANDIDATES" in prompt:
+                if retry_calls["retry"] == 0:
+                    return {
+                        "hooks": [{"index": 0, "valid": True, "source_line": valid_retry_src, "score": 6, "reason": "weak"}],
+                        "questions": [{"index": 0, "valid": True, "source_line": valid_retry_src, "score": 9, "reason": "ok"}],
+                    }
+                return {
+                    "hooks": [{"index": 0, "valid": True, "source_line": valid_retry_src, "score": 9, "reason": "strong"}],
+                    "questions": [{"index": 0, "valid": True, "source_line": valid_retry_src, "score": 9, "reason": "ok"}],
+                }
+            return {}
+
+        script_meta_retry = {
+            "title": ik3["title"],
+            "hook_master_category": "cn_donghua",
+            "hook_master_allowed_archetypes": allowed_cn,
+            "synopsis": ik3_syn,
+            "hook_master_ranked": ranked_ik3,
+            "question_candidates": ["Would you hide that power or show it?"],
+            "beats": [
+                {"id": "hook", "display_text": ranked_ik3[0]["spoken_hook"], "spoken_text": ranked_ik3[0]["spoken_hook"]},
+                {"id": "stakes", "display_text": "Stakes.", "spoken_text": "Stakes."},
+                {"id": "escalation", "display_text": "Escalation.", "spoken_text": "Escalation."},
+                {"id": "turn", "display_text": "Turn.", "spoken_text": "Turn."},
+                {"id": "closer", "display_text": "Would you hide that power or show it?", "spoken_text": "Would you hide that power or show it?"},
+            ],
+        }
+        with (
+            mock.patch.object(hook_master, "DEFAULT_HISTORY_PATH", Path(tempfile.gettempdir()) / "nonexistent_hm_hist.json"),
+            mock.patch.object(short_voice_engine, "get_gemini_keys", return_value=["k1"]),
+            mock.patch.object(short_voice_engine, "_call_gemini_json", side_effect=_offline_retry_flow),
+        ):
+            judged = short_voice_engine.judge_and_select_hooks_questions(
+                script_meta_retry, f"Title: {ik3['title']}\nSynopsis: {ik3_syn}", title=ik3["title"]
+            )
+        self.assertEqual(retry_calls["retry"], 1)
+        self.assertTrue(judged["hook_judge"]["passed_threshold"])
+        self.assertEqual(judged["hook_judge"]["winner_hook"]["score"], 9)
+        self.assertEqual(judged["hook_judge"]["winner_hook"]["source_line"], valid_retry_src)
+        self.assertEqual(judged["hook_judge"]["winner_hook"]["pattern"], "realm_gap")
+        self.assertEqual(judged["thumbnail_hook"], "OMNIPOTENT WIZARD HIDDEN")
+        self.assertEqual(judged["hook_banner"], "OMNIPOTENT WIZARD HIDDEN")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

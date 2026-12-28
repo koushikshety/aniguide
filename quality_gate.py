@@ -441,8 +441,8 @@ def validate_cover_image(
             violations.append("[QualityGate FAIL Cover] Cover has inner card frame (expected full-width unframed art)")
         hook_txt = str(cover_meta.get("hook_text") or "").strip()
         hw = [w for w in hook_txt.split() if w]
-        if not hook_txt.endswith("?") or not (3 <= len(hw) <= 5):
-            violations.append(f"[QualityGate FAIL Cover] Thumbnail hook must be a 3-5 word question ending in '?': {hook_txt!r}")
+        if not (2 <= len(hw) <= 5):
+            violations.append(f"[QualityGate FAIL Cover] Thumbnail hook (screen_text) must be 2-5 words: {hook_txt!r}")
     try:
         import numpy as np
         from PIL import Image

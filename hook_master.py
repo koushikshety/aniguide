@@ -268,12 +268,41 @@ def parse_candidates(raw_candidates: Any, default_archetype: str = "") -> list[d
     return parsed
 
 
+_METADATA_LINE_RE = re.compile(
+    r"^\s*(?:title|format|status|genres?|score|episodes?|chapters?|release\s*date|synopsis|note)\s*:",
+    re.IGNORECASE,
+)
+
+
+def _norm_match_text(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", str(text or "").lower()).split())
+
+
+def clean_synopsis_for_hooks(synopsis: str) -> str:
+    """Strip trailing editorial notes/source tags when checking synopsis thickness."""
+    txt = str(synopsis or "").strip()
+    txt = re.sub(r"\bNote:\s*.*$", "", txt, flags=re.IGNORECASE | re.DOTALL).strip()
+    txt = re.sub(r"\(Source:[^)]+\)\s*$", "", txt, flags=re.IGNORECASE).strip()
+    return txt
+
+
+def is_synopsis_too_thin(synopsis: str, min_chars: int = 50, min_words: int = 9) -> bool:
+    """Return True when synopsis lacks enough plot substance for a grounded Hook Master hook."""
+    cleaned = clean_synopsis_for_hooks(synopsis)
+    if not cleaned or cleaned.upper() == "N/A":
+        return True
+    words = [w for w in cleaned.split() if w]
+    return len(cleaned) < min_chars or len(words) < min_words
+
+
 def validate_candidate(
     candidate: dict[str, Any],
     rules: dict[str, Any],
     history: list[dict[str, Any]] | None = None,
+    allowed_archetypes: list[str] | set[str] | tuple[str, ...] | None = None,
+    synopsis: str | None = None,
 ) -> tuple[bool, list[str]]:
-    """Zero-cost deterministic gate enforcing word limits, novelty, banned phrases, and TTS punctuation."""
+    """Zero-cost deterministic gate enforcing archetype, synopsis source_line, word limits, novelty, banned phrases, and TTS punctuation."""
     reasons: list[str] = []
     limits = (rules or {}).get("word_limits") or {}
     spoken_min = int(limits.get("spoken_min", 6))
@@ -281,12 +310,34 @@ def validate_candidate(
     screen_min = int(limits.get("screen_min", 2))
     screen_max = int(limits.get("screen_max", 5))
 
+    archetype_id = str((candidate or {}).get("archetype_id") or "").strip()
     spoken_hook = str((candidate or {}).get("spoken_hook") or "").strip()
     screen_text = str((candidate or {}).get("screen_text") or "").strip()
     source_line = str((candidate or {}).get("source_line") or "").strip()
 
+    if allowed_archetypes is not None:
+        allowed_set = {str(a).strip() for a in allowed_archetypes if str(a).strip()}
+        if not archetype_id or archetype_id not in allowed_set:
+            reasons.append(f"archetype_id {archetype_id!r} not in allowed list")
+    elif archetype_id and isinstance((rules or {}).get("archetypes"), dict):
+        all_known: set[str] = set()
+        for cat_id in (rules.get("archetypes") or {}):
+            all_known.update(_extract_archetype_ids(rules, cat_id))
+        if all_known and archetype_id not in all_known:
+            reasons.append(f"archetype_id {archetype_id!r} not in allowed list")
+
     if not source_line:
         reasons.append("missing source_line")
+    else:
+        if "..." in source_line or "…" in source_line:
+            reasons.append("source_line contains ellipsis '...'")
+        if _METADATA_LINE_RE.match(source_line):
+            reasons.append("source_line is metadata, not synopsis text")
+        if synopsis is not None:
+            norm_src = _norm_match_text(source_line)
+            norm_syn = _norm_match_text(clean_synopsis_for_hooks(synopsis))
+            if not norm_src or len(norm_src.split()) < 2 or len(norm_src) < 8 or norm_src not in norm_syn:
+                reasons.append("source_line not found verbatim in synopsis")
 
     spoken_words = [w for w in spoken_hook.split() if w]
     screen_words = [w for w in screen_text.split() if w]
@@ -382,11 +433,21 @@ def rank_candidates(
     candidates: list[dict[str, Any]],
     rules: dict[str, Any],
     history: list[dict[str, Any]] | None = None,
+    allowed_archetypes: list[str] | set[str] | tuple[str, ...] | None = None,
+    synopsis: str | None = None,
 ) -> list[dict[str, Any]]:
     """Filter via validate_candidate and rank survivors descending by score_candidate."""
+    if synopsis is not None and is_synopsis_too_thin(synopsis):
+        return []
     survivors: list[dict[str, Any]] = []
     for cand in candidates or []:
-        ok, _ = validate_candidate(cand, rules, history=history)
+        ok, _ = validate_candidate(
+            cand,
+            rules,
+            history=history,
+            allowed_archetypes=allowed_archetypes,
+            synopsis=synopsis,
+        )
         if not ok:
             continue
         rec = dict(cand)

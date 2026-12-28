@@ -903,45 +903,47 @@ SOURCE DATA (use ONLY facts from this block — NEVER invent plot points, episod
 {take_block}{movie_prompt_block}{unreleased_rule}{patterns_block}{feedback_block}
 
 HOOK MASTER CANDIDATES (generate 5 structured options in "hook_master_candidates"):
-- Category: {hm_category}. Allowed archetype_id values (use ONLY these, and ONLY if SOURCE DATA supports them): {hm_arch_str}
-- Each candidate MUST have: "archetype_id", "spoken_hook" (6-13 words, no "..." or mid-sentence "!"), "screen_text" (2-5 punchy words, NOT a verbatim copy of spoken_hook), "entity_named" (concrete named character/artifact/place from SOURCE DATA, ideally in first 5 words of spoken_hook), "source_line" (EXACT verbatim line from SOURCE DATA proving both spoken_hook and screen_text).
+- Category: {hm_category}. Allowed archetype_id values (use ONLY these, and ONLY if the Synopsis supports them): {hm_arch_str}
+- Each candidate MUST have: "archetype_id", "spoken_hook" (6-13 words, statement or question, no "..." or mid-sentence "!"), "screen_text" (2-5 punchy words for thumbnail/banner, NOT a verbatim copy of spoken_hook), "entity_named" (concrete named character/artifact/place from Synopsis, ideally in first 5 words of spoken_hook), "source_line" (EXACT verbatim substring from the Synopsis text ONLY — NEVER metadata like Format/Status/Genres, and NEVER join lines with "...").
 - No invented secrets, twists, or spoilers. NEVER use "theater or wait?".
 
 STRICT RULES:
 1. Total length: STRICTLY 40 to 55 words across all 5 beats combined (must fit under 22 seconds). Keep every sentence crisp, natural English.
-2. Generate 3 distinct escalating "hook_candidates" ([{{"text": "...", "pattern": "..."}}]), each stronger than the one before (1 -> 2 -> 3), each a NATURAL, conversational question ending in "?" (strictly 3 to 6 words, prefer 4-5 words) about a specific conflict, danger, or mystery from SOURCE DATA. NEVER start any hook with the series title, studio name, or release year. NEVER use robotic/generic templates like "Who survives this trap?", "What twist changes everything?", "What secret changes everything?", or "Is this worth watching?". Use 3 DIFFERENT patterns from: "contradiction", "ultimatum", "hidden_rule", "status_mismatch", "fatal_cost", "betrayal".
+2. Beat 1 ("hook"): MUST be the winning "spoken_hook" (6-13 words, statement or question). HARD BAN on: "Did you know", "Hey guys", "In [year]...", "Today...", "Most viewers skip...", "[Title] is an anime/donghua about...", or starting with "{title}".
 3. Generate 3 distinct escalating "question_candidates" (list of 3 strings), each stronger than the one before (1 -> 2 -> 3), each a specific open-ended question under 14 words ending in "?" that invites viewers to share their own opinion/take grounded ONLY in SOURCE DATA. NEVER include spoilers, false claims, or "theater or wait?" / "in theaters or streaming?" / "wait for streaming?".
-4. Pick the strongest truthful hook via "selected_hook_index" (0-2) and set "hook_pattern" to its pattern (MUST NOT match RECENT HOOK PATTERNS). Pick the strongest comment question via "selected_question_index" (0-2).
-5. Set "thumbnail_hook", Beat 1 ("hook") display_text, AND "hook_banner" (UPPERCASE) to THAT EXACT SAME QUESTION! All three must match word-for-word.
-6. Beat 1 ("hook"): MUST be that exact 3-6 word natural question. HARD BAN on: "Did you know", "Hey guys", "In [year]...", "Today...", "Most viewers skip...", "[Title] is an anime/donghua about...", or starting with "{title}".
-7. Beat 2 ("stakes") & Beat 3 ("escalation"): Deepen the conflict/danger from SOURCE DATA WITHOUT giving away the answer to the hook question yet.
-8. Beat 4 ("turn"): Hold the answer until here! Directly answer the exact hook / thumbnail question using ONLY facts from SOURCE DATA, plus a natural verdict grounded in SOURCE DATA.
-9. Beat 5 ("closer"): MUST match the selected question from "question_candidates" (under 14 words, ending with "?"). DO NOT force the hook into the last line and NEVER end with "because..." or an incomplete clause. NO spoken channel link, NO "Link on our channel page", NO "like and subscribe", NO pause or outro.
+4. Pick the strongest comment question via "selected_question_index" (0-2).
+5. Set "thumbnail_hook" and "hook_banner" (UPPERCASE) to the winning 2-5 word "screen_text" (NOT Beat 1's spoken_hook).
+6. Beat 2 ("stakes") & Beat 3 ("escalation"): Deepen the conflict/danger from SOURCE DATA WITHOUT giving away the answer yet.
+7. Beat 4 ("turn"): Deliver the key reveal/payoff + a natural verdict grounded in SOURCE DATA.
+8. Beat 5 ("closer"): MUST match the selected question from "question_candidates" (under 14 words, ending with "?"). DO NOT force the hook into the last line and NEVER end with "because..." or an incomplete clause. NO spoken channel link, NO "Link on our channel page", NO "like and subscribe", NO pause or outro.
 10. NEVER invent any plot point, character detail, power, number, episode count, rating, or claim not explicitly in SOURCE DATA.
 11. NEVER write "I watched", "I've watched", "I read", "I've read", "I saw" unless that exact personal experience is in OPTIONAL USER TAKE above.
 12. NEVER put bracketed stage directions like [excitedly] inside display_text or spoken_text. Put delivery tone ONLY in speech_metadata.style.
 13. "display_text" MUST ALWAYS be the FULL verbatim spoken sentence with standard anime/manga spelling and normal numbers.
-14. Provide "end_screen_cta" (3-6 words for on-screen text in the last 2 seconds only, e.g., "Full watch guide on channel" or movie release-accurate CTA), "hook_banner" (the exact Beat 1 question in UPPERCASE), "series_badge" (2-3 word UPPERCASE episodic tag), "series_header" ("{title}"), "verdict", "where_to_start", "youtube_title" (<= 60 chars, includes #Shorts, NO "..." truncation, and ONLY include "Watch Guide" if the video gives a watch order or starting point), "youtube_description" (2 concise factual sentences from SOURCE DATA + verdict + where to start), and "hashtags" (4-6 relevant hashtags including #Shorts).
+14. Provide "end_screen_cta" (3-6 words for on-screen text in the last 2 seconds only, e.g., "Full watch guide on channel" or movie release-accurate CTA), "hook_banner" (the 2-5 word screen_text in UPPERCASE), "series_badge" (2-3 word UPPERCASE episodic tag), "series_header" ("{title}"), "verdict", "where_to_start", "youtube_title" (<= 60 chars, includes #Shorts, NO "..." truncation, and ONLY include "Watch Guide" if the video gives a watch order or starting point), "youtube_description" (2 concise factual sentences from SOURCE DATA + verdict + where to start), and "hashtags" (4-6 relevant hashtags including #Shorts).
 15. Provide "phonetic_map": phonetic English respellings for "{title}" and any Chinese/Japanese/Korean protagonist names or terms.
 
 Return ONLY valid JSON:
 {{
-  "hook_candidates": [
-    {{"text": "Why hide his real power?", "pattern": "contradiction"}},
-    {{"text": "Can she trust her own brother?", "pattern": "betrayal"}},
-    {{"text": "Will one mistake erase him?", "pattern": "fatal_cost"}}
+  "hook_master_candidates": [
+    {{
+      "archetype_id": "{hm_allowed_archetypes[0] if hm_allowed_archetypes else 'hidden_foreshadow'}",
+      "spoken_hook": "He hid his true power to survive among ordinary students.",
+      "screen_text": "HIDDEN TRUE POWER",
+      "entity_named": "protagonist",
+      "source_line": "exact verbatim sentence from Synopsis"
+    }}
   ],
   "question_candidates": [
     "Would you risk that power in Episode 1?",
     "Who would you trust if your own brother turned?",
     "Which side is actually lying here, and why?"
   ],
-  "selected_hook_index": 2,
   "selected_question_index": 2,
-  "hook_pattern": "contradiction",
-  "thumbnail_hook": "Why hide his real power?",
+  "hook_pattern": "{hm_allowed_archetypes[0] if hm_allowed_archetypes else 'hidden_foreshadow'}",
+  "thumbnail_hook": "HIDDEN TRUE POWER",
   "end_screen_cta": "Full watch guide on channel",
-  "hook_banner": "WHY HIDE HIS REAL POWER?",
+  "hook_banner": "HIDDEN TRUE POWER",
   "series_badge": "{default_badge}",
   "series_header": "{title}",
   "verdict": "Natural 1-sentence recommendation...",
@@ -951,10 +953,10 @@ Return ONLY valid JSON:
   "hashtags": "#anime #komavelt #shorts",
   "phonetic_map": {{"Term": "Pho-net-ic"}},
   "beats": [
-    {{"id": "hook", "style": "confident storyteller voice, fast and punchy", "display_text": "Why hide his real power?"}},
+    {{"id": "hook", "style": "confident storyteller voice, fast and punchy", "display_text": "He hid his true power to survive among ordinary students."}},
     {{"id": "stakes", "style": "warm, conversational, intrigued", "display_text": "Full spoken stakes sentence..."}},
     {{"id": "escalation", "style": "urgent, tense, curious", "display_text": "Full spoken escalation sentence..."}},
-    {{"id": "turn", "style": "low, serious voice, building tension", "display_text": "Answer the exact question + natural verdict..."}},
+    {{"id": "turn", "style": "low, serious voice, building tension", "display_text": "Payoff + natural verdict..."}},
     {{"id": "closer", "style": "crisp, confident, natural ending", "display_text": "Would you survive Episode 1, or skip it?"}}
   ]
 }}"""
@@ -987,9 +989,21 @@ Return ONLY valid JSON:
             hm_winner: dict[str, Any] | None = None
             hm_active = False
             raw_hm = data.get("hook_master_candidates")
-            if raw_hm is not None and len(beats) >= 3:
+            thin_synopsis = hook_master.is_synopsis_too_thin(synopsis)
+            if thin_synopsis and len(beats) >= 3:
+                beats[0]["display_text"] = SAFE_FALLBACK_HOOK
+                beats[0]["spoken_text"] = _apply_pronunciation_map(SAFE_FALLBACK_HOOK, phonetic_map)
+                hook_pattern = "safe_fallback"
+                hm_active = True
+            elif raw_hm is not None and len(beats) >= 3:
                 hm_parsed = hook_master.parse_candidates(raw_hm)
-                hm_ranked = hook_master.rank_candidates(hm_parsed, hm_rules, history=hm_history)
+                hm_ranked = hook_master.rank_candidates(
+                    hm_parsed,
+                    hm_rules,
+                    history=hm_history,
+                    allowed_archetypes=hm_allowed_archetypes,
+                    synopsis=synopsis,
+                )
                 if hm_ranked:
                     hm_winner = hm_ranked[0]
                     beats[0]["display_text"] = hm_winner["spoken_hook"]
@@ -1023,20 +1037,6 @@ Return ONLY valid JSON:
                     if not allow_fallback:
                         return None
                     beats = []
-            if len(beats) >= 3 and not hm_active:
-                b0_txt = str(beats[0].get("display_text") or "").strip()
-                th_txt = str(data.get("thumbnail_hook") or "").strip()
-                b0_words = [w for w in b0_txt.split() if w]
-                th_words = [w for w in th_txt.split() if w]
-                if not (b0_txt.endswith("?") and 3 <= len(b0_words) <= 6):
-                    if th_txt.endswith("?") and 3 <= len(th_words) <= 6:
-                        beats[0]["display_text"] = th_txt
-                        beats[0]["spoken_text"] = _apply_pronunciation_map(th_txt, phonetic_map)
-                    else:
-                        print(f"[Script] Rejected '{title}': Beat 1 & thumbnail_hook must be a 3-6 word question (got {b0_txt!r})")
-                        if not allow_fallback:
-                            return None
-                        beats = []
             if len(beats) >= 3:
                 yt_title = str(data.get("youtube_title") or "").strip()
                 if yt_title and "#shorts" not in yt_title.lower():
@@ -1045,11 +1045,12 @@ Return ONLY valid JSON:
                     unified_q = str(hm_winner["screen_text"]).strip().upper()
                     hook_upper = unified_q
                 elif hm_active:
-                    unified_q = SAFE_FALLBACK_HOOK.upper()
+                    unified_q = SAFE_FALLBACK_SCREEN_TEXT
                     hook_upper = unified_q
                 else:
-                    unified_q = str(beats[0].get("display_text") or "").strip()
-                    hook_upper = unified_q.upper()
+                    sc_raw = str(data.get("thumbnail_hook") or data.get("hook_banner") or "").strip()
+                    unified_q = (sc_raw or SAFE_FALLBACK_SCREEN_TEXT).upper()
+                    hook_upper = unified_q
                 hook_cands = (
                     [
                         {
@@ -1087,6 +1088,8 @@ Return ONLY valid JSON:
                 }
                 if hm_active:
                     out_script["hook_master_category"] = hm_category
+                    out_script["hook_master_allowed_archetypes"] = hm_allowed_archetypes
+                    out_script["synopsis"] = synopsis
                     out_script["hook_master_ranked"] = hm_ranked
                     out_script["hook_master_winner"] = hm_winner
                     if hm_ranked:
@@ -1110,9 +1113,19 @@ Return ONLY valid JSON:
     )
 
 
-def _source_line_matches_sources(source_line: str, source_data: str) -> bool:
+def _extract_synopsis_from_source_data(source_data: str) -> str:
+    """Extract the Synopsis block from formatted source_data (or return source_data if unformatted)."""
+    txt = str(source_data or "")
+    m = re.search(r"(?:^|\n)Synopsis:\s*(.*)$", txt, flags=re.IGNORECASE | re.DOTALL)
+    return m.group(1).strip() if m else txt.strip()
+
+
+def _source_line_matches_sources(source_line: str, source_data: str, reject_ellipsis: bool = False) -> bool:
     """Return True when source_line is a real multi-word phrase/line present in source_data."""
-    norm_line = " ".join(re.sub(r"[^\w\s]", " ", str(source_line or "").lower()).split())
+    raw = str(source_line or "").strip()
+    if reject_ellipsis and ("..." in raw or "…" in raw):
+        return False
+    norm_line = " ".join(re.sub(r"[^\w\s]", " ", raw.lower()).split())
     if not norm_line or norm_line in {"none", "n a", "null", "unknown"}:
         return False
     if len(norm_line.split()) < 2 or len(norm_line) < 8:
@@ -1249,7 +1262,7 @@ def fact_check_script(
         or ""
     ).strip()
     prompt = (
-        "You are a strict fact-checker for KomaVelt anime/donghua Shorts.\n"
+        "You are a strict FACT-CHECKER for KomaVelt anime/donghua Shorts (facts only — do NOT check hook word count, format, or question marks).\n"
         f"SOURCE DATA:\n{source_data}\n\n"
         f"USER TAKE (takes.json):\n{take_str}\n\n"
         f"RECENT SCRIPTS (reject repeats or close paraphrases):\n{recent_block}\n\n"
@@ -1269,10 +1282,9 @@ def fact_check_script(
         "3. It repeats or closely paraphrases any entry in RECENT SCRIPTS.\n"
         "4. It says 'I watched' or 'I read' (or similar first-person viewing/reading claim) when not present in USER TAKE.\n"
         "5. It is missing a clear verdict/recommendation or 'where to start' guidance.\n"
-        "6. Beat 1 (First Line), Thumbnail Hook, and On-screen Hook are NOT the exact same natural 3-6 word question ending in '?', or the script does NOT clearly answer that question using SOURCE DATA.\n"
-        "7. The source data says Score or Episodes is N/A (unreleased), yet the script or thumbnail mentions a rating percentage or episode count.\n\n"
-        "Set script_pass=true if the title, verdict, where_to_start, and narration body (excluding Beat 1 hook and Beat 5 comment question) have zero false/invented claims, repeats, or missing required rules.\n"
-        "For hook_source_line and question_source_line, copy the EXACT verbatim line/sentence from SOURCE DATA that proves every claim in the hook and comment question (or \"\" if unsupported).\n"
+        "6. The source data says Score or Episodes is N/A (unreleased), yet the script or thumbnail mentions a rating percentage or episode count.\n\n"
+        "Set script_pass=true if the title, verdict, where_to_start, and narration body (excluding Beat 1 hook and Beat 5 comment question) have zero false/invented claims, repeats, or missing required rules. A problem with the Hook (Thumbnail Hook / On-screen Hook / Beat 1) or Comment Question MUST ONLY set hook_ok=false or question_ok=false — NEVER set script_pass=false for a hook or question issue.\n"
+        "For hook_source_line and question_source_line, copy the EXACT verbatim line/sentence from the Synopsis in SOURCE DATA (not metadata, not joined with '...') that proves every claim in the hook and comment question (or \"\" if unsupported).\n"
         'Return ONLY valid JSON: {"pass": true/false, "script_pass": true/false, "hook_ok": true/false, "question_ok": true/false, "reason": "short summary", "issues": ["..."], "hook_source_line": "...", "question_source_line": "..."}'
     )
     data = _call_gemini_json(prompt, tag="FactCheck", temperature=0.1, max_output_tokens=500)
@@ -1287,25 +1299,46 @@ def fact_check_script(
             "issues": ["fact_check_unavailable"],
         }
     passed = bool(data.get("pass", False))
-    script_pass = bool(data["script_pass"]) if "script_pass" in data else passed
     hook_ok = bool(data["hook_ok"]) if "hook_ok" in data else passed
     question_ok = bool(data["question_ok"]) if "question_ok" in data else passed
+    if "script_pass" in data:
+        script_pass = bool(data["script_pass"])
+    elif ("hook_ok" in data or "question_ok" in data) and not passed:
+        script_pass = True
+    else:
+        script_pass = passed
     reason = str(data.get("reason") or ("ok" if passed else "rejected by fact-checker")).strip()
     issues = [str(i) for i in (data.get("issues") if isinstance(data.get("issues"), list) else [])]
+    if not script_pass and (not hook_ok or not question_ok):
+        combined_err = f"{reason} {' '.join(issues)}".lower()
+        body_markers = ("beat 2", "beat 3", "beat 4", "verdict", "where to start", "where_to_start", "narration", "description", "title", "false_claim", "false claim", "episode count", "rating", "i watched", "i read", "repeat")
+        hook_markers = ("hook", "question", "rule 6", "beat 1", "first line", "thumbnail", "on-screen")
+        if any(hm in combined_err for hm in hook_markers) and not any(bm in combined_err for bm in body_markers):
+            script_pass = True
     hook_src = str(data.get("hook_source_line") or "").strip()
     q_src = str(data.get("question_source_line") or "").strip()
     hook_claim = first_line or thumb_hook or hook_banner
+    is_backup_hook = hook_claim.strip().lower() == SAFE_FALLBACK_HOOK.lower()
+    is_backup_q = comment_question.strip().lower() == SAFE_FALLBACK_QUESTION.lower()
+    if is_backup_hook and not hook_ok and script_pass:
+        hook_ok = True
+    if is_backup_q and not question_ok and script_pass:
+        question_ok = True
+    if script_pass and hook_ok and question_ok and not passed:
+        passed = True
+        reason = "ok"
+    synopsis_only = _extract_synopsis_from_source_data(source_data)
     verify_batch: list[dict[str, Any]] = []
-    if passed and hook_claim:
-        if not _source_line_matches_sources(hook_src, source_data):
+    if passed and hook_claim and not is_backup_hook:
+        if hook_master._METADATA_LINE_RE.match(hook_src) or not _source_line_matches_sources(hook_src, synopsis_only, reject_ellipsis=True):
             passed = False
             hook_ok = False
-            reason = "hook claim does not match any source line"
+            reason = "hook claim does not match any synopsis source line"
             issues.append(reason)
         else:
             verify_batch.append({"id": "hook", "claim": hook_claim, "source_line": hook_src, "is_question": False})
-    if passed and comment_question:
-        if not _source_line_matches_sources(q_src, source_data):
+    if passed and comment_question and not is_backup_q:
+        if not _source_line_matches_sources(q_src, source_data, reject_ellipsis=True):
             passed = False
             question_ok = False
             reason = "comment question claim does not match any source line"
@@ -1347,6 +1380,7 @@ def fact_check_script(
 
 
 SAFE_FALLBACK_HOOK = "Should this be on your watchlist?"
+SAFE_FALLBACK_SCREEN_TEXT = "WORTH WATCHING?"
 SAFE_FALLBACK_QUESTION = "Would you watch this or skip it?"
 
 
@@ -1369,8 +1403,22 @@ def resolve_hook_question_fact_check(script_meta: dict[str, Any], fc_res: dict[s
             if h.get("valid") and str(h.get("text") or "").strip()
             and str(h.get("text") or "").strip().lower() != bad_hook
         ]
+        if not verified_hooks:
+            for c in (script_meta.get("hook_master_ranked") or []):
+                txt = str(c.get("spoken_hook") or "").strip()
+                if txt and txt.lower() != bad_hook:
+                    verified_hooks.append({
+                        "text": txt,
+                        "pattern": str(c.get("archetype_id") or "hook_master"),
+                        "screen_text": str(c.get("screen_text") or "").strip(),
+                        "score": int(c.get("score") or 0),
+                    })
         verified_hooks.sort(key=lambda x: int(x.get("score") or 0), reverse=True)
-        chosen_h = verified_hooks[0] if verified_hooks else {"text": SAFE_FALLBACK_HOOK, "pattern": "safe_fallback"}
+        chosen_h = verified_hooks[0] if verified_hooks else {
+            "text": SAFE_FALLBACK_HOOK,
+            "pattern": "safe_fallback",
+            "screen_text": SAFE_FALLBACK_SCREEN_TEXT,
+        }
         new_hook = str(chosen_h["text"]).strip()
         if beats:
             beats[0]["display_text"] = new_hook
@@ -1421,7 +1469,7 @@ _THEATER_WAIT_RE = re.compile(
 
 
 def _prefilter_hook_candidates(candidates: list[Any], title: str = "") -> list[dict[str, str]]:
-    """Filter hook candidates before scoring (3-6w question ending in '?', no title/banned starts)."""
+    """Filter hook candidates before scoring (3-13w statement or question, no title/banned starts)."""
     out: list[dict[str, str]] = []
     for c in candidates or []:
         if isinstance(c, dict):
@@ -1430,10 +1478,10 @@ def _prefilter_hook_candidates(candidates: list[Any], title: str = "") -> list[d
         else:
             txt = strip_stage_tags(str(c or "")).strip()
             pat = "conflict"
-        if not txt or not txt.endswith("?"):
+        if not txt:
             continue
         words = [w for w in txt.split() if w]
-        if not (3 <= len(words) <= 6):
+        if not (3 <= len(words) <= 13):
             continue
         if _hook_starts_with_title(txt, title) or any(txt.lower().startswith(b) for b in _BANNED_HOOK_PHRASES):
             continue
@@ -1468,32 +1516,35 @@ def _judge_hooks_and_questions_once(
     title: str = "",
 ) -> dict[str, Any]:
     """Separate Gemini judge call scoring hooks (keep watching) and questions (open comments) 1-10."""
+    hook_payload = [
+        {"index": i, "spoken_hook": h["text"], **({"screen_text": h["screen_text"]} if h.get("screen_text") else {}), **({"source_line": h["source_line"]} if h.get("source_line") else {})}
+        for i, h in enumerate(hooks)
+    ]
     prompt = f"""You are a strict, independent Short retention & comment-engagement judge.
 Series: {title}
 VERIFIED SOURCE DATA (ONLY these facts are true):
 {source_data or '(none)'}
 
-HOOK CANDIDATES:
-{json.dumps([h['text'] for h in hooks], ensure_ascii=False)}
+HOOK CANDIDATES (spoken_hook can be a 6-13 word statement or question; screen_text is 2-5 words):
+{json.dumps(hook_payload, ensure_ascii=False)}
 
 COMMENT QUESTION CANDIDATES:
 {json.dumps(questions, ensure_ascii=False)}
 
 RULES (FOLLOW STRICTLY):
 1. BEFORE SCORING, THROW OUT (set "valid": false, "score": 0, "source_line": "") any hook or question that:
-   - Makes ANY factual claim, premise, cause, motive, setting, action, or outcome NOT explicitly supported by a line in VERIFIED SOURCE DATA (never invent motives or swap details, e.g. claiming "to pilot a warship" when the source says "wakes up inside a game"). For comment questions, do NOT reject opinion/hypothetical phrasing (e.g. "Would you...", "Which side..."); check ONLY the factual claims in them.
+   - Makes ANY factual claim, premise, cause, motive, setting, action, or outcome NOT explicitly supported by a line in VERIFIED SOURCE DATA (never invent motives or swap details). Do NOT reject a hook for being a statement instead of a question or for being 6-13 words. For comment questions, do NOT reject opinion/hypothetical phrasing (e.g. "Would you...", "Which side..."); check ONLY the factual claims in them.
    - Contains an ending/plot spoiler.
    - Asks "theater or wait?" or any "theaters vs streaming/wait" variant.
-2. For EVERY valid hook and question, copy the EXACT verbatim line/sentence from VERIFIED SOURCE DATA that proves every claim in it into "source_line". If no line matches every claim, set "valid": false, "score": 0, "source_line": "".
+2. For EVERY valid hook, copy the EXACT verbatim line/sentence from the Synopsis in VERIFIED SOURCE DATA (never metadata like Format/Status/Genres, and never lines joined with "...") into "source_line". For EVERY valid question, copy the EXACT verbatim line from VERIFIED SOURCE DATA into "source_line". If no line matches every claim, set "valid": false, "score": 0, "source_line": "".
 3. HOOK TEST (score 1-10 for valid hooks):
    Ask ONLY: "Do I have to keep watching?"
 4. QUESTION TEST (the ONLY score for valid questions, 1-10):
    Ask: "Does this invite viewers to share their own opinion in the comments, and make me curious to read what others said?"
-5. ESCALATION CHECK: Score honestly so we can verify whether each of the 3 candidates is stronger than the one before (1 -> 2 -> 3).
 
 Return ONLY valid JSON:
 {{
-  "hooks": [{{"index": 0, "valid": true, "source_line": "exact verbatim line from VERIFIED SOURCE DATA", "reason": "short reason", "score": 8}}],
+  "hooks": [{{"index": 0, "valid": true, "source_line": "exact verbatim line from Synopsis", "reason": "short reason", "score": 8}}],
   "questions": [{{"index": 0, "valid": true, "source_line": "exact verbatim line from VERIFIED SOURCE DATA", "reason": "short reason", "score": 8}}],
   "winner_hook_index": 0,
   "winner_question_index": 0
@@ -1508,25 +1559,75 @@ def _regenerate_hooks_or_questions(
     title: str,
     recent_hook_patterns: list[str] | None = None,
     retry_num: int = 1,
-) -> tuple[list[dict[str, str]], list[str]]:
-    """Generate 3 stronger escalating hooks and/or questions when prior round scored < 8."""
-    pat_note = f"Avoid patterns: {', '.join(recent_hook_patterns[-5:])}." if recent_hook_patterns else ""
+    hm_category: str = "jp_anime",
+    hm_rules: dict[str, Any] | None = None,
+    hm_history: list[dict[str, Any]] | None = None,
+    hm_allowed_archetypes: list[str] | None = None,
+    synopsis: str = "",
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Generate Hook Master hooks and/or comment questions when prior round scored < 8."""
+    rules = hm_rules if hm_rules is not None else hook_master.load_hook_rules()
+    history = hm_history if hm_history is not None else hook_master.load_hook_history()
+    allowed = hm_allowed_archetypes if hm_allowed_archetypes is not None else hook_master.pick_allowed_archetypes(rules, history, hm_category)
+    arch_str = ", ".join(allowed) if allowed else "hidden_foreshadow"
+    eff_synopsis = synopsis or _extract_synopsis_from_source_data(source_data)
+
+    if need_hooks and hook_master.is_synopsis_too_thin(eff_synopsis):
+        need_hooks = False
+
+    hook_block = ""
+    if need_hooks:
+        hook_block = (
+            f'HOOK MASTER CANDIDATES (generate 5 structured options in "hook_master_candidates"):\n'
+            f'- Category: {hm_category}. Allowed archetype_id values (use ONLY these): {arch_str}\n'
+            f'- Each candidate MUST have: "archetype_id", "spoken_hook" (6-13 words, statement or question, no "..." or mid-sentence "!"), '
+            f'"screen_text" (2-5 punchy words, NOT a verbatim copy of spoken_hook), '
+            f'"entity_named" (concrete named character/artifact/place from Synopsis, ideally in first 5 words of spoken_hook), '
+            f'"source_line" (EXACT verbatim substring from Synopsis ONLY — NEVER metadata and NEVER joined with "...").\n'
+        )
+    q_block = ""
+    if need_questions:
+        q_block = (
+            'COMMENT QUESTIONS (generate 3 escalating strings in "question_candidates"):\n'
+            '- Each under 14 words, ending in "?", inviting viewers to share their own opinion/take in comments.\n'
+        )
+
     prompt = f"""Write stronger replacements for '{title}' using ONLY VERIFIED SOURCE DATA (retry {retry_num}/2).
 VERIFIED SOURCE DATA:
 {source_data or '(none)'}
-{pat_note}
+
+{hook_block}{q_block}
 Rules:
 - Use ONLY verified facts. Zero spoilers, zero false claims, NEVER "theater or wait?".
-- Each of the 3 items MUST be stronger than the one before (1 -> 2 -> 3).
-- Hooks: strictly 3-6 word natural question ending in "?", never start with series title/studio/year.
-- Questions: under 14 words, ending in "?", inviting viewers to share their own opinion/take in the comments.
 Return ONLY JSON:
 {{
-  "hook_candidates": [{{"text": "...", "pattern": "contradiction"}}, {{"text": "...", "pattern": "fatal_cost"}}, {{"text": "...", "pattern": "ultimatum"}}],
+  "hook_master_candidates": [{{"archetype_id": "{allowed[0] if allowed else 'hidden_foreshadow'}", "spoken_hook": "...", "screen_text": "...", "entity_named": "...", "source_line": "..."}}],
   "question_candidates": ["...", "...", "..."]
 }}"""
-    res = _call_gemini_json(prompt, tag="HookJudgeRetry", temperature=0.7, max_output_tokens=1024) or {}
-    h = _prefilter_hook_candidates(res.get("hook_candidates") or [], title) if need_hooks else []
+    res = _call_gemini_json(prompt, tag="HookJudgeRetry", temperature=0.7, max_output_tokens=1200) or {}
+    h: list[dict[str, Any]] = []
+    if need_hooks:
+        raw_hm = res.get("hook_master_candidates")
+        if raw_hm is not None:
+            parsed_hm = hook_master.parse_candidates(raw_hm)
+            ranked_hm = hook_master.rank_candidates(
+                parsed_hm,
+                rules,
+                history=history,
+                allowed_archetypes=allowed,
+                synopsis=eff_synopsis,
+            )
+            h = [
+                {
+                    "text": str(c.get("spoken_hook") or "").strip(),
+                    "pattern": str(c.get("archetype_id") or "hook_master").strip(),
+                    "screen_text": str(c.get("screen_text") or "").strip(),
+                    "source_line": str(c.get("source_line") or "").strip(),
+                    "hm_score": int(c.get("score") or 0),
+                }
+                for c in ranked_hm
+                if str(c.get("spoken_hook") or "").strip()
+            ]
     q = _prefilter_question_candidates(res.get("question_candidates") or []) if need_questions else []
     return h, q
 
@@ -1578,15 +1679,20 @@ def judge_and_select_hooks_questions(
         if not _THEATER_WAIT_RE.search(q_fb):
             questions = [q_fb]
 
-    best_hook = {"text": hooks[0]["text"] if hooks else "", "pattern": hooks[0]["pattern"] if hooks else "conflict", "score": 0, "reason": "default", "source_line": ""}
+    best_hook = {"text": hooks[0]["text"] if hooks else "", "pattern": hooks[0]["pattern"] if hooks else "conflict", "score": 0, "reason": "default", "source_line": hooks[0].get("source_line", "") if hooks else ""}
     best_question = {"text": questions[0] if questions else "", "score": 0, "reason": "default", "source_line": ""}
     rounds_log: list[dict[str, Any]] = []
+
+    hm_category = str(script_meta.get("hook_master_category") or "jp_anime")
+    hm_allowed = script_meta.get("hook_master_allowed_archetypes")
+    synopsis_only = str(script_meta.get("synopsis") or _extract_synopsis_from_source_data(source_data))
+    hm_active_meta = bool("hook_master_category" in script_meta)
 
     cur_hooks, cur_questions = hooks, questions
     last_h_esc: bool | None = None
     last_q_esc: bool | None = None
     for attempt in range(max_retries + 1):
-        need_h = best_hook["score"] < min_score
+        need_h = best_hook["score"] < min_score and not (hm_active_meta and not hm_ranked)
         need_q = best_question["score"] < min_score
         if attempt > 0:
             if not (need_h or need_q):
@@ -1598,6 +1704,9 @@ def judge_and_select_hooks_questions(
                 title=title,
                 recent_hook_patterns=recent_hook_patterns,
                 retry_num=attempt,
+                hm_category=hm_category,
+                hm_allowed_archetypes=hm_allowed,
+                synopsis=synopsis_only,
             )
             if need_h and new_h:
                 cur_hooks = new_h
@@ -1607,12 +1716,20 @@ def judge_and_select_hooks_questions(
         jres = _judge_hooks_and_questions_once(cur_hooks, cur_questions, source_data, title=title)
         to_verify: list[dict[str, Any]] = []
         hook_candidates_meta: list[tuple[int, bool, str, str, int]] = []
-        for item in (jres.get("hooks") or []):
-            idx = int(item.get("index", -1))
+        for pos, item in enumerate(jres.get("hooks") or []):
+            idx = int(item.get("index", pos))
             if 0 <= idx < len(cur_hooks):
-                src_line = str(item.get("source_line") or cur_hooks[idx].get("source_line") or "").strip()
+                item_src = str(item.get("source_line") or "").strip()
+                cand_src = str(cur_hooks[idx].get("source_line") or "").strip()
+                hook_match_target = synopsis_only if hm_active_meta else source_data
+                if item_src and not hook_master._METADATA_LINE_RE.match(item_src) and _source_line_matches_sources(item_src, hook_match_target, reject_ellipsis=True):
+                    src_line = item_src
+                elif cand_src and not hook_master._METADATA_LINE_RE.match(cand_src) and _source_line_matches_sources(cand_src, hook_match_target, reject_ellipsis=True):
+                    src_line = cand_src
+                else:
+                    src_line = ""
                 raw_valid = bool(item.get("valid", True))
-                matched = raw_valid and _source_line_matches_sources(src_line, source_data)
+                matched = raw_valid and bool(src_line)
                 reason = str(item.get("reason") or "")
                 if raw_valid and not matched:
                     reason = (reason + " (missing/unmatched source_line)").strip()
@@ -1623,12 +1740,12 @@ def judge_and_select_hooks_questions(
                 hook_candidates_meta.append((idx, matched, src_line, reason, int(item.get("score") or 0)))
 
         q_candidates_meta: list[tuple[int, bool, str, str, int]] = []
-        for item in (jres.get("questions") or []):
-            idx = int(item.get("index", -1))
+        for pos, item in enumerate(jres.get("questions") or []):
+            idx = int(item.get("index", pos))
             if 0 <= idx < len(cur_questions):
                 src_line = str(item.get("source_line") or "").strip()
                 raw_valid = bool(item.get("valid", True))
-                matched = raw_valid and _source_line_matches_sources(src_line, source_data)
+                matched = raw_valid and _source_line_matches_sources(src_line, source_data, reject_ellipsis=True)
                 reason = str(item.get("reason") or "")
                 if raw_valid and not matched:
                     reason = (reason + " (missing/unmatched source_line)").strip()
@@ -1705,6 +1822,16 @@ def judge_and_select_hooks_questions(
         f"[source_line={best_question.get('source_line', '')!r}], "
         f"rounds={len(rounds_log)}, passed>={min_score}={passed}"
     )
+
+    if hm_active_meta and best_hook["score"] == 0:
+        best_hook = {
+            "text": SAFE_FALLBACK_HOOK,
+            "pattern": "safe_fallback",
+            "screen_text": SAFE_FALLBACK_SCREEN_TEXT,
+            "score": 0,
+            "reason": "backup_hook",
+            "source_line": "",
+        }
 
     if hm_ranked and not any(r.get("hooks") for r in rounds_log):
         rounds_log = hook_master.build_hook_judge_rounds(hm_ranked)
