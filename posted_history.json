@@ -77,6 +77,32 @@
         "title": "Kaguya-sama: Love Is War",
         "sent_at_ist": "2026-12-28T16:26:32.043972+05:30"
       }
+    ],
+    "2026-12-29": [
+      {
+        "date_ist": "2026-12-29",
+        "anilist_id": 86717,
+        "category": "jp_anime",
+        "message_id": 266,
+        "title": "Wotakoi: Love Is Hard for Otaku",
+        "sent_at_ist": "2026-12-29T09:01:31.441533+05:30"
+      },
+      {
+        "date_ist": "2026-12-29",
+        "anilist_id": 100230,
+        "category": "jp_anime",
+        "message_id": 267,
+        "title": "The Quintessential Quintuplets",
+        "sent_at_ist": "2026-12-29T09:01:33.428484+05:30"
+      },
+      {
+        "date_ist": "2026-12-29",
+        "anilist_id": 136807,
+        "category": "jp_anime",
+        "message_id": 268,
+        "title": "Look Back",
+        "sent_at_ist": "2026-12-29T09:01:35.351333+05:30"
+      }
     ]
   },
   "85486": "2026-12-27",
@@ -269,7 +295,8 @@
         "youtube": true,
         "youtube_id": "fc5p4Damjn4"
       }
-    ]
+    ],
+    "2026-12-29": []
   },
   "_recent_bgm": [
     "bgm17.mp3",
@@ -410,5 +437,8 @@
   "30642": "2026-12-28",
   "72451": "2026-12-28",
   "86635": "2026-12-28",
-  "168104": "2026-12-28"
+  "168104": "2026-12-28",
+  "86717": "2026-12-29",
+  "100230": "2026-12-29",
+  "136807": "2026-12-29"
 }
