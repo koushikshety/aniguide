@@ -1931,6 +1931,89 @@ class TestAniguideRegressionAll(unittest.TestCase):
         self.assertTrue(picked_jp[0].get("_repost_fallback"))
         self.assertFalse(generate_rss.is_queued_entry_blocked({"id": 3002, "title": "JP Oldest", "repost_fallback": True}, jp_hist, "2026-12-29", lock=jp_lock))
 
+    def test_title_cleaning_endings_season_and_full_history_blocking(self):
+        """Old titles with #Shorts, ' — Anime', and hook text block clean titles; different seasons stay allowed; all posted_history & Autovideo entries are blocked."""
+        import json
+        import generate_rss
+
+        endings = [
+            "Solo Leveling #Shorts",
+            "Solo Leveling — Anime",
+            "Solo Leveling — Anime #Shorts",
+            "Solo Leveling — Anime Watch Guide #Shorts",
+            "Solo Leveling — Donghua #Shorts",
+            "Solo Leveling — Why Everyone Missed This #Shorts",
+            "Solo Leveling | The Secret Nobody Noticed #Shorts",
+            "🔥 Stop sleeping on Solo Leveling (Action, Fantasy)!",
+            "Don't sleep on Solo Leveling",
+        ]
+        for old_title in endings:
+            self.assertEqual(generate_rss.normalize_title(old_title), "solo leveling")
+            with (
+                mock.patch.object(generate_rss, "fetch_youtube_recent_uploads", return_value=[old_title]),
+                mock.patch.object(generate_rss, "fetch_instagram_recent_posts", return_value=[]),
+                mock.patch.object(generate_rss.os.path, "exists", return_value=False),
+                mock.patch("requests.get", return_value=mock.MagicMock(status_code=404)),
+            ):
+                lock = generate_rss.build_blocked_lock({})
+            # Clean candidate is blocked
+            self.assertTrue(
+                generate_rss.is_recently_posted(88801, {}, media={"id": 88801, "title": {"english": "Solo Leveling"}}, lock=lock),
+                f"Expected '{old_title}' to block clean 'Solo Leveling'",
+            )
+            # Candidate with suffix/hook is also cleaned identically and blocked
+            self.assertTrue(
+                generate_rss.is_recently_posted(88802, {}, media={"id": 88802, "title": {"english": "Solo Leveling — Anime #Shorts"}}, lock=lock),
+            )
+            # Different season, part, or movie is still allowed
+            self.assertFalse(
+                generate_rss.is_recently_posted(88803, {}, media={"id": 88803, "title": {"english": "Solo Leveling Season 2"}}, lock=lock),
+                f"Expected '{old_title}' NOT to block 'Solo Leveling Season 2'",
+            )
+            self.assertFalse(
+                generate_rss.is_recently_posted(88804, {}, media={"id": 88804, "title": {"english": "Solo Leveling Part 2"}}, lock=lock),
+            )
+            self.assertFalse(
+                generate_rss.is_recently_posted(88805, {}, media={"id": 88805, "title": {"english": "Solo Leveling The Movie"}}, lock=lock),
+            )
+
+        # Verify every entry in posted_history.json (and local Autovideo history if present) is blocked by ID or title
+        hist_path = ROOT / "posted_history.json"
+        if hist_path.exists():
+            real_hist = json.loads(hist_path.read_text(encoding="utf-8"))
+            with (
+                mock.patch.object(generate_rss, "fetch_youtube_recent_uploads", return_value=[]),
+                mock.patch.object(generate_rss, "fetch_instagram_recent_posts", return_value=[]),
+            ):
+                real_lock = generate_rss.build_blocked_lock(real_hist)
+
+            for k, v in real_hist.items():
+                if str(k).isdigit() and isinstance(v, str):
+                    self.assertIn(int(k), real_lock["ids"])
+                elif k in ("_shorts_posts", "_donghua_posts", "telegram_posts") and isinstance(v, dict):
+                    for _, ents in v.items():
+                        elist = [ents] if isinstance(ents, dict) else (ents if isinstance(ents, list) else [])
+                        for e in elist:
+                            if not isinstance(e, dict) or e.get("blocked_duplicate"):
+                                continue
+                            eid = e.get("anilist_id") or e.get("id")
+                            norm_t = generate_rss.normalize_title(e.get("title"))
+                            self.assertTrue(
+                                (eid is not None and int(eid) in real_lock["ids"]) or (norm_t in real_lock["titles"]),
+                                f"Entry in {k} not blocked: {e}",
+                            )
+
+            av_path = ROOT.parent / "Autovideo" / "history.json"
+            if av_path.exists():
+                av_hist = json.loads(av_path.read_text(encoding="utf-8"))
+                for run in av_hist.get("daily_runs") or []:
+                    eid = run.get("anilist_id") or run.get("id")
+                    norm_t = generate_rss.normalize_title(run.get("title"))
+                    self.assertTrue(
+                        (eid is not None and int(eid) in real_lock["ids"]) or (norm_t in real_lock["titles"]),
+                        f"Autovideo entry not blocked: {run}",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

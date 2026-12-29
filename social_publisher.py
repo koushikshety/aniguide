@@ -898,6 +898,10 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
                     ig_lock_titles.add(nt)
     except Exception as err:
         print(f"[DupLock] social_publisher platform lock skipped (fail-open): {err}")
+    print(
+        f"[DupLock] social_publisher platform lock: {len(yt_lock_titles)} YouTube titles, "
+        f"{len(ig_lock_titles)} Instagram titles ({len(ig_lock_ids)} IG IDs)."
+    )
 
     def _matches_platform_lock(entry_obj):
         if entry_obj.get("repost_fallback"):

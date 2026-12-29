@@ -241,14 +241,46 @@ def count_daily_shorts_by_category(history, date_ist, lock=None):
     return counts
 
 _CATEGORY_TAG_RE = re.compile(r"\s*\((?:donghua|anime|manga)\)\s*$", re.IGNORECASE)
+_HOOK_PREFIX_RE = re.compile(r"^[^\w]*(?:stop\s+sleeping\s+on|don'?t\s+sleep\s+on)\s+", re.IGNORECASE)
+_YT_SUFFIX_RE = re.compile(
+    r"\s*[—–-]\s*(?:(?:anime|donghua)(?:\s+watch\s+guide)?|watch\s+guide)\s*$",
+    re.IGNORECASE,
+)
+
+
+def clean_title_for_lock(raw_t):
+    """Clean old post titles and new candidates identically: strip #Shorts, ' — Anime', and hook text; keep season/part/movie."""
+    s = str(raw_t or "").strip()
+    if not s:
+        return ""
+    had_hook_prefix = bool(_HOOK_PREFIX_RE.match(s))
+    s = _HOOK_PREFIX_RE.sub("", s).strip()
+    if had_hook_prefix:
+        s = re.sub(r"\s*\([^)]*\)\s*!*$", "", s).rstrip("! ").strip()
+    s = re.sub(r"\s*#Shorts\b", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"(?:\s+#[a-z0-9_]+)+\s*$", "", s, flags=re.IGNORECASE).strip()
+    if "|" in s:
+        left = s.split("|", 1)[0].strip()
+        if left:
+            s = left
+    if re.search(r"\s+[—–]\s+", s):
+        left = re.split(r"\s+[—–]\s+", s, maxsplit=1)[0].strip()
+        if left:
+            s = left
+    s = _YT_SUFFIX_RE.sub("", s).strip()
+    s = _CATEGORY_TAG_RE.sub("", s).strip()
+    return s
+
+
+def _clean_youtube_title_for_lock(raw_t):
+    return clean_title_for_lock(raw_t)
 
 
 def normalize_title(title):
     """Normalize a title for deduplication while keeping seasons, parts, and movies distinct."""
-    s = (title or "").lower().strip()
+    s = clean_title_for_lock(title).lower().strip()
     if not s:
         return ""
-    s = _CATEGORY_TAG_RE.sub("", s)
     s = re.sub(r"[^a-z0-9]+", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -280,24 +312,13 @@ def extract_canonical_titles(media, extra=""):
     return out
 
 
-def _clean_youtube_title_for_lock(raw_t):
-    s = str(raw_t or "").strip()
-    s = re.sub(r"\s*#Shorts\b", "", s, flags=re.IGNORECASE).strip()
-    s = re.sub(
-        r"\s*[—–-]\s*(?:Anime|Donghua)(?:\s+Watch\s+Guide)?\s*$",
-        "",
-        s,
-        flags=re.IGNORECASE,
-    ).strip()
-    return s
-
-
 def fetch_youtube_recent_uploads(days=None, max_items=500):
     """Read uploaded titles from connected YouTube channel (fail-open if unavailable)."""
     cid = os.getenv("YT_CLIENT_ID", "").strip()
     csec = os.getenv("YT_CLIENT_SECRET", "").strip()
     rtok = os.getenv("YT_REFRESH_TOKEN", "").strip()
     if not (cid and csec and rtok):
+        print("[DupLock] YouTube uploads read: 0 titles (credentials missing; fail-open).")
         return []
     try:
         from google.oauth2.credentials import Credentials
@@ -344,6 +365,7 @@ def fetch_youtube_recent_uploads(days=None, max_items=500):
             page_token = pl_resp.get("nextPageToken")
             if not page_token:
                 break
+        print(f"[DupLock] YouTube uploads read: {len(titles)} titles.")
         return titles
     except Exception as err:
         print(f"[DupLock] YouTube uploads check skipped (fail-open): {str(err)[:160]}")
@@ -355,6 +377,7 @@ def fetch_instagram_recent_posts(days=None, max_items=200):
     token = os.getenv("IG_ACCESS_TOKEN", "").strip()
     uid = os.getenv("IG_USER_ID", "").strip()
     if not (token and uid):
+        print("[DupLock] Instagram posts read: 0 titles (credentials missing; fail-open).")
         return []
     try:
         import requests
@@ -386,8 +409,7 @@ def fetch_instagram_recent_posts(days=None, max_items=200):
                 id_m = re.search(r"[?&]anime=(\d+)", cap)
                 anime_id = int(id_m.group(1)) if id_m else None
                 first_line = cap.splitlines()[0].strip() if cap else ""
-                t_clean = re.sub(r"^[^\w]*Stop sleeping on\s+", "", first_line, flags=re.IGNORECASE).strip()
-                t_clean = re.sub(r"\s*\([^)]*\)\s*!*$", "", t_clean).rstrip("! ").strip()
+                t_clean = clean_title_for_lock(first_line)
                 if anime_id is not None or t_clean:
                     results.append({
                         "id": anime_id,
@@ -397,6 +419,7 @@ def fetch_instagram_recent_posts(days=None, max_items=200):
                 if len(results) >= max_items:
                     break
             next_url = ((payload.get("paging") or {}).get("next") or "").strip()
+        print(f"[DupLock] Instagram posts read: {len(results)} titles.")
         return results
     except Exception as err:
         print(f"[DupLock] Instagram history check skipped (fail-open): {str(err)[:160]}")
@@ -456,26 +479,17 @@ def build_blocked_lock(history):
                             _record_lock_date(id_dates, eid, d_str)
                         except Exception:
                             pass
-                norm_t = normalize_title(e.get("title"))
-                if norm_t:
-                    blocked_titles.add(norm_t)
-                    _record_lock_date(title_dates, norm_t, d_str)
-                for ct in e.get("canonical_titles") or []:
-                    norm_ct = normalize_title(ct)
-                    if norm_ct:
-                        blocked_titles.add(norm_ct)
-                        _record_lock_date(title_dates, norm_ct, d_str)
+                for t_field in (e.get("title"), e.get("youtube_title"), *(e.get("canonical_titles") or [])):
+                    norm_t = normalize_title(t_field)
+                    if norm_t:
+                        blocked_titles.add(norm_t)
+                        _record_lock_date(title_dates, norm_t, d_str)
 
     for yt_raw in fetch_youtube_recent_uploads(days=None, max_items=500):
-        cleaned_yt = _clean_youtube_title_for_lock(yt_raw)
-        parts = [cleaned_yt]
-        if "|" in cleaned_yt:
-            parts.extend(p.strip() for p in cleaned_yt.split("|") if p.strip())
-        for part in parts:
-            norm_yt = normalize_title(part)
-            if norm_yt:
-                yt_titles.add(norm_yt)
-                blocked_titles.add(norm_yt)
+        norm_yt = normalize_title(yt_raw)
+        if norm_yt:
+            yt_titles.add(norm_yt)
+            blocked_titles.add(norm_yt)
 
     for ig_post in fetch_instagram_recent_posts(days=None, max_items=200):
         if isinstance(ig_post, dict):
@@ -550,7 +564,7 @@ def build_blocked_lock(history):
                         _record_lock_date(id_dates, av_id, d_str)
                     except Exception:
                         pass
-            for t_cand in [run.get("title"), *(run.get("canonical_titles") or [])]:
+            for t_cand in [run.get("title"), run.get("youtube_title"), *(run.get("canonical_titles") or [])]:
                 norm_av = normalize_title(t_cand)
                 if norm_av:
                     blocked_titles.add(norm_av)
