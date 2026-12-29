@@ -252,9 +252,24 @@
       (d.anilist_ids||[]).forEach(id=>BLOCKED_IDS.add(Number(id)));
       (d.titles||[]).forEach(t=>{const n=normFilterTitle(t);if(n)BLOCKED_TITLES.add(n);});
     }).catch(()=>{});
+    const EXPLICIT_UNDERAGE_TAGS = new Set([
+      "lolicon",
+      "shotacon",
+      "pedophilia",
+      "child abuse",
+      "grooming",
+      "child abduction",
+    ]);
     const isMediaAllowed = m => {
-      if (!m || BLOCKED_IDS.has(Number(m.id))) return false;
-      return ![m.title?.english, m.title?.romaji].filter(Boolean).some(t => BLOCKED_TITLES.has(normFilterTitle(t)));
+      if (!m) return false;
+      if (typeof m === "number" || typeof m === "string") return !BLOCKED_IDS.has(Number(m));
+      if (m.isAdult === true) return false;
+      if (BLOCKED_IDS.has(Number(m.id))) return false;
+      const titles = [m.title?.english, m.title?.romaji, m.title?.native, ...(Array.isArray(m.synonyms) ? m.synonyms : [])].filter(Boolean);
+      if (titles.some(t => BLOCKED_TITLES.has(normFilterTitle(t)))) return false;
+      const tags = (Array.isArray(m.tags) ? m.tags : []).map(t => String(typeof t === "string" ? t : t?.name || "").trim().toLowerCase()).filter(Boolean);
+      if (tags.some(t => EXPLICIT_UNDERAGE_TAGS.has(t))) return false;
+      return true;
     };
     function switchCat(m, btn) { document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); document.getElementById("cnQuery").value=""; loadCn(null,m,false); }
     const searchCn = () => loadCn(document.getElementById("cnQuery").value.trim()||null, mode, false);
@@ -273,7 +288,7 @@
       const isManhua = m === "MANHUA";
       const vars = { page, type: isManhua?"MANGA":"ANIME", sort: search?["SEARCH_MATCH"]:m==="DONGHUA_NEW"?["START_DATE_DESC"]:["POPULARITY_DESC"] };
       if (search) vars.search = search;
-      const gql = `query($page:Int,$search:String,$type:MediaType,$sort:[MediaSort]){Page(page:$page,perPage:40){pageInfo{total hasNextPage}media(search:$search,type:$type,countryOfOrigin:"CN",sort:$sort,isAdult:false){id title{english romaji}episodes chapters status averageScore coverImage{large}}}}`;
+      const gql = `query($page:Int,$search:String,$type:MediaType,$sort:[MediaSort]){Page(page:$page,perPage:40){pageInfo{total hasNextPage}media(search:$search,type:$type,countryOfOrigin:"CN",sort:$sort,isAdult:false){id isAdult title{english romaji native}synonyms episodes chapters status averageScore coverImage{large} tags{name}}}}`;
       try {
         await blocklistReady;
         const res = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:vars})});

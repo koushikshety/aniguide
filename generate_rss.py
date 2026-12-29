@@ -44,6 +44,7 @@ INSTAGRAM_URL = "https://www.instagram.com/komavelt_manga_hub/"
 QUERY = """
 query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
   Page(page: $page, perPage: $perPage) {
+    pageInfo { hasNextPage }
     media(type: MANGA, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
       id
       isAdult
@@ -121,36 +122,17 @@ def load_history():
         return {}
 
 def save_history(history):
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
-    pruned = {}
-    for k, v in history.items():
-        if k == "_donghua_posts" and isinstance(v, dict):
-            pruned[k] = {
-                dk: dv for dk, dv in v.items()
-                if isinstance(dk, str) and dk >= cutoff and isinstance(dv, (dict, list))
-            }
-        elif k == SHORTS_HISTORY_KEY and isinstance(v, dict):
-            pruned[k] = {
-                dk: dv for dk, dv in v.items()
-                if isinstance(dk, str) and dk >= cutoff and isinstance(dv, list)
-            }
-        elif k == TELEGRAM_HISTORY_KEY:
-            if isinstance(v, dict):
-                pruned[k] = {
-                    dk: dv for dk, dv in v.items()
-                    if isinstance(dk, str) and dk >= cutoff and isinstance(dv, list)
-                }
-            elif isinstance(v, list):
-                pruned[k] = [
-                    r for r in v
-                    if isinstance(r, dict) and str(r.get("date_ist") or "") >= cutoff
-                ]
-        elif k == "_recent_bgm" and isinstance(v, list):
-            pruned[k] = [str(x) for x in v[-3:] if isinstance(x, str)]
-        elif isinstance(v, str) and v >= cutoff:
-            pruned[k] = v
+    """Persist full post history forever across all platforms and categories."""
+    preserved = {}
+    for k, v in (history or {}).items():
+        if k == "_recent_bgm" and isinstance(v, list):
+            preserved[k] = [str(x) for x in v[-3:] if isinstance(x, str)]
+        elif k == "_recent_scripts" and isinstance(v, list):
+            preserved[k] = [str(x) for x in v[-30:] if isinstance(x, str)]
+        else:
+            preserved[k] = v
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(pruned, f, indent=2, ensure_ascii=False)
+        json.dump(preserved, f, indent=2, ensure_ascii=False)
 
 
 def get_ist_now():
@@ -169,7 +151,7 @@ def _entry_is_published(entry):
 
 
 def is_queued_entry_blocked(entry, history, date_ist, lock=None):
-    """True when an unpublished queued Short is blocked by flag, blocklist, safety filter, or 30-day lock."""
+    """True when an unpublished queued Short is blocked by flag, blocklist, safety filter, or prior post history."""
     if not isinstance(entry, dict):
         return True
     if entry.get("blocked_duplicate"):
@@ -179,9 +161,13 @@ def is_queued_entry_blocked(entry, history, date_ist, lock=None):
         return True
     if _entry_is_published(entry):
         return False
+    if entry.get("repost_fallback"):
+        return False
 
-    # Check YouTube 30-day upload titles
+    # Check YouTube & Instagram upload titles (exact normalized title match so seasons/movies stay distinct)
     yt_titles = (lock or {}).get("yt_titles") or set()
+    ig_titles = (lock or {}).get("ig_titles") or set()
+    platform_titles = yt_titles | ig_titles
     aliases = []
     norm_t = normalize_title(entry.get("title"))
     if norm_t:
@@ -192,32 +178,26 @@ def is_queued_entry_blocked(entry, history, date_ist, lock=None):
             aliases.append(norm_ct)
 
     for alias in aliases:
-        if alias in yt_titles:
+        if alias in platform_titles:
             return True
-        if len(alias) >= 5:
-            pat = re.compile(rf"\b{re.escape(alias)}\b")
-            if any(pat.search(yt_t) for yt_t in yt_titles):
-                return True
 
-    # Check prior-day (< date_ist) 30-day AniList IDs and titles in posted_history.json
-    try:
-        ref_day = datetime.strptime(date_ist, "%Y-%m-%d").date()
-    except Exception:
-        ref_day = get_ist_now().date()
-    cutoff_date = (ref_day - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
-
+    # Check all prior-day (< date_ist) AniList IDs and titles in posted_history.json (forever)
     eid = entry.get("anilist_id") or entry.get("id")
     if eid is not None:
         prev_date = (history or {}).get(str(eid))
-        if isinstance(prev_date, str) and cutoff_date <= prev_date < date_ist:
+        if isinstance(prev_date, str) and prev_date < date_ist:
             return True
 
-    for map_key in (SHORTS_HISTORY_KEY, "_donghua_posts"):
-        pmap = (history or {}).get(map_key) or {}
-        if not isinstance(pmap, dict):
+    for map_key in (SHORTS_HISTORY_KEY, "_donghua_posts", TELEGRAM_HISTORY_KEY):
+        pmap = (history or {}).get(map_key)
+        if isinstance(pmap, list):
+            items_iter = [(str(r.get("date_ist") or ""), [r]) for r in pmap if isinstance(r, dict)]
+        elif isinstance(pmap, dict):
+            items_iter = pmap.items()
+        else:
             continue
-        for d_str, items in pmap.items():
-            if not isinstance(d_str, str) or d_str >= date_ist or d_str < cutoff_date:
+        for d_str, items in items_iter:
+            if not isinstance(d_str, str) or d_str >= date_ist:
                 continue
             elist = [items] if isinstance(items, dict) else (items if isinstance(items, list) else [])
             for prev in elist:
@@ -260,18 +240,15 @@ def count_daily_shorts_by_category(history, date_ist, lock=None):
                 counts["cn_donghua"] += 1
     return counts
 
-_SEASON_SUFFIX_RE = re.compile(
-    r"\b(?:season\s*\d+|part\s*\d+|cour\s*\d+|s\d+|\d+(?:st|nd|rd|th)\s*(?:season|cour|part)|"
-    r"final\s*season|the\s*movie|ova|ona)\b|\(\d{4}\)",
-    re.IGNORECASE,
-)
+_CATEGORY_TAG_RE = re.compile(r"\s*\((?:donghua|anime|manga)\)\s*$", re.IGNORECASE)
 
 
 def normalize_title(title):
+    """Normalize a title for deduplication while keeping seasons, parts, and movies distinct."""
     s = (title or "").lower().strip()
     if not s:
         return ""
-    s = _SEASON_SUFFIX_RE.sub(" ", s)
+    s = _CATEGORY_TAG_RE.sub("", s)
     s = re.sub(r"[^a-z0-9]+", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -280,25 +257,43 @@ def extract_canonical_titles(media, extra=""):
     if not media and not extra:
         return []
     t = (media or {}).get("title") or {}
-    raw_list = []
+    primary_list = []
     for candidate in (t.get("english"), t.get("romaji"), extra):
         if isinstance(candidate, str) and candidate.strip():
-            raw_list.append(candidate.strip())
+            primary_list.append(candidate.strip())
+    syn_list = []
     for syn in (media or {}).get("synonyms") or []:
         if isinstance(syn, str) and syn.strip():
-            raw_list.append(syn.strip())
+            syn_list.append(syn.strip())
     out = []
     seen = set()
-    for r in raw_list:
+    for r in primary_list:
         norm = normalize_title(r)
         if norm and norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    for r in syn_list:
+        norm = normalize_title(r)
+        if norm and len(norm) >= 3 and not norm.isdigit() and norm not in seen:
             seen.add(norm)
             out.append(norm)
     return out
 
 
-def fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
-    """Read last N days of uploaded titles from connected YouTube channel (fail-open if unavailable)."""
+def _clean_youtube_title_for_lock(raw_t):
+    s = str(raw_t or "").strip()
+    s = re.sub(r"\s*#Shorts\b", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(
+        r"\s*[—–-]\s*(?:Anime|Donghua)(?:\s+Watch\s+Guide)?\s*$",
+        "",
+        s,
+        flags=re.IGNORECASE,
+    ).strip()
+    return s
+
+
+def fetch_youtube_recent_uploads(days=None, max_items=500):
+    """Read uploaded titles from connected YouTube channel (fail-open if unavailable)."""
     cid = os.getenv("YT_CLIENT_ID", "").strip()
     csec = os.getenv("YT_CLIENT_SECRET", "").strip()
     rtok = os.getenv("YT_REFRESH_TOKEN", "").strip()
@@ -323,7 +318,7 @@ def fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
         uploads_id = ((items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
         if not uploads_id:
             return []
-        cutoff_dt = datetime.now(timezone.utc) - timedelta(days=days)
+        cutoff_dt = (datetime.now(timezone.utc) - timedelta(days=days)) if days is not None else None
         titles = []
         page_token = None
         while len(titles) < max_items:
@@ -336,16 +331,14 @@ def fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
             for pl_item in pl_resp.get("items") or []:
                 snip = pl_item.get("snippet") or {}
                 pub_str = snip.get("publishedAt") or ""
-                if pub_str:
+                if cutoff_dt is not None and pub_str:
                     try:
                         pub_dt = datetime.fromisoformat(pub_str.replace("Z", "+00:00"))
                         if pub_dt < cutoff_dt:
                             return titles
                     except Exception:
                         pass
-                raw_t = str(snip.get("title") or "").strip()
-                raw_t = re.sub(r"\s*[—–-]\s*(?:Anime|Donghua)\s+Watch\s+Guide.*$", "", raw_t, flags=re.IGNORECASE)
-                raw_t = re.sub(r"#Shorts\b", "", raw_t, flags=re.IGNORECASE).strip()
+                raw_t = _clean_youtube_title_for_lock(snip.get("title") or "")
                 if raw_t:
                     titles.append(raw_t)
             page_token = pl_resp.get("nextPageToken")
@@ -353,59 +346,154 @@ def fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
                 break
         return titles
     except Exception as err:
-        print(f"[DupLock] YouTube recent uploads check skipped (fail-open): {str(err)[:160]}")
+        print(f"[DupLock] YouTube uploads check skipped (fail-open): {str(err)[:160]}")
         return []
 
 
+def fetch_instagram_recent_posts(days=None, max_items=200):
+    """Read posted Reels/media from connected Instagram account (fail-open if unavailable)."""
+    token = os.getenv("IG_ACCESS_TOKEN", "").strip()
+    uid = os.getenv("IG_USER_ID", "").strip()
+    if not (token and uid):
+        return []
+    try:
+        import requests
+        cutoff_dt = (datetime.now(timezone.utc) - timedelta(days=days)) if days is not None else None
+        results = []
+        next_url = f"https://graph.facebook.com/v22.0/{uid}/media"
+        params = {
+            "fields": "id,caption,timestamp",
+            "limit": min(50, max_items),
+            "access_token": token,
+        }
+        while next_url and len(results) < max_items:
+            resp = requests.get(next_url, params=params, timeout=12)
+            params = None  # paging.next already includes query params
+            if not resp.ok:
+                print(f"[DupLock] Instagram history check skipped (HTTP {resp.status_code}).")
+                break
+            payload = resp.json() if hasattr(resp, "json") else {}
+            for post in payload.get("data") or []:
+                ts = str(post.get("timestamp") or "")
+                if cutoff_dt is not None and ts:
+                    try:
+                        p_dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                        if p_dt < cutoff_dt:
+                            return results
+                    except Exception:
+                        pass
+                cap = str(post.get("caption") or "").strip()
+                id_m = re.search(r"[?&]anime=(\d+)", cap)
+                anime_id = int(id_m.group(1)) if id_m else None
+                first_line = cap.splitlines()[0].strip() if cap else ""
+                t_clean = re.sub(r"^[^\w]*Stop sleeping on\s+", "", first_line, flags=re.IGNORECASE).strip()
+                t_clean = re.sub(r"\s*\([^)]*\)\s*!*$", "", t_clean).rstrip("! ").strip()
+                if anime_id is not None or t_clean:
+                    results.append({
+                        "id": anime_id,
+                        "title": t_clean,
+                        "date": ts[:10] if len(ts) >= 10 else "",
+                    })
+                if len(results) >= max_items:
+                    break
+            next_url = ((payload.get("paging") or {}).get("next") or "").strip()
+        return results
+    except Exception as err:
+        print(f"[DupLock] Instagram history check skipped (fail-open): {str(err)[:160]}")
+        return []
+
+
+def _record_lock_date(date_map, key, date_str):
+    if key is None or key == "":
+        return
+    d = str(date_str or "").strip()[:10]
+    if len(d) != 10:
+        d = "0000-00-00"
+    prev = date_map.get(key)
+    if prev is None or d > prev:
+        date_map[key] = d
+
+
 def build_blocked_lock(history):
-    """Combine local posted_history.json (30-day + permanent IDs), blocklist.json, and YouTube 30-day uploads."""
-    cutoff_date = (get_ist_now().date() - timedelta(days=NO_REPEAT_DAYS)).strftime("%Y-%m-%d")
+    """Combine full posted_history.json (YT/IG/TG/RSS), blocklist.json, YouTube, Instagram, and Autovideo history."""
     bl = load_blocklist()
     blocked_ids = set(bl.get("ids") or set())
     blocked_titles = set(bl.get("titles") or set())
     yt_titles = set()
+    ig_titles = set()
+    id_dates = {}
+    title_dates = {}
 
     for k, v in (history or {}).items():
         if str(k).isdigit() and isinstance(v, str):
             try:
-                last_date = datetime.strptime(v, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-                if (datetime.now(timezone.utc) - last_date).days < NO_REPEAT_DAYS:
-                    blocked_ids.add(int(k))
+                kid = int(k)
+                blocked_ids.add(kid)
+                _record_lock_date(id_dates, kid, v)
             except Exception:
-                blocked_ids.add(int(k))
+                pass
 
-    for map_key in (SHORTS_HISTORY_KEY, "_donghua_posts"):
-        pmap = (history or {}).get(map_key) or {}
-        if not isinstance(pmap, dict):
+    for map_key in (SHORTS_HISTORY_KEY, "_donghua_posts", TELEGRAM_HISTORY_KEY):
+        pmap = (history or {}).get(map_key)
+        if isinstance(pmap, list):
+            items_iter = [(str(r.get("date_ist") or ""), [r]) for r in pmap if isinstance(r, dict)]
+        elif isinstance(pmap, dict):
+            items_iter = pmap.items()
+        else:
             continue
-        for d_str, entries in pmap.items():
-            if not isinstance(d_str, str) or d_str < cutoff_date:
+        for d_str, entries in items_iter:
+            if not isinstance(d_str, str):
                 continue
             elist = [entries] if isinstance(entries, dict) else (entries if isinstance(entries, list) else [])
             for e in elist:
-                if not isinstance(e, dict):
+                if not isinstance(e, dict) or e.get("blocked_duplicate"):
                     continue
                 for id_key in ("anilist_id", "id"):
                     if e.get(id_key) is not None:
                         try:
-                            blocked_ids.add(int(e[id_key]))
+                            eid = int(e[id_key])
+                            blocked_ids.add(eid)
+                            _record_lock_date(id_dates, eid, d_str)
                         except Exception:
                             pass
                 norm_t = normalize_title(e.get("title"))
                 if norm_t:
                     blocked_titles.add(norm_t)
+                    _record_lock_date(title_dates, norm_t, d_str)
                 for ct in e.get("canonical_titles") or []:
                     norm_ct = normalize_title(ct)
                     if norm_ct:
                         blocked_titles.add(norm_ct)
+                        _record_lock_date(title_dates, norm_ct, d_str)
 
-    for yt_raw in fetch_youtube_recent_uploads(days=NO_REPEAT_DAYS, max_items=150):
-        norm_yt = normalize_title(yt_raw)
-        if norm_yt:
-            yt_titles.add(norm_yt)
-            blocked_titles.add(norm_yt)
+    for yt_raw in fetch_youtube_recent_uploads(days=None, max_items=500):
+        cleaned_yt = _clean_youtube_title_for_lock(yt_raw)
+        parts = [cleaned_yt]
+        if "|" in cleaned_yt:
+            parts.extend(p.strip() for p in cleaned_yt.split("|") if p.strip())
+        for part in parts:
+            norm_yt = normalize_title(part)
+            if norm_yt:
+                yt_titles.add(norm_yt)
+                blocked_titles.add(norm_yt)
 
-    # Cross-repo lock: include Autovideo's 30-day history (local sibling or private GitHub raw with token)
+    for ig_post in fetch_instagram_recent_posts(days=None, max_items=200):
+        if isinstance(ig_post, dict):
+            ig_date = str(ig_post.get("date") or "")
+            if ig_post.get("id") is not None:
+                try:
+                    ig_id = int(ig_post["id"])
+                    blocked_ids.add(ig_id)
+                    _record_lock_date(id_dates, ig_id, ig_date)
+                except Exception:
+                    pass
+            norm_ig = normalize_title(ig_post.get("title"))
+            if norm_ig:
+                ig_titles.add(norm_ig)
+                blocked_titles.add(norm_ig)
+                _record_lock_date(title_dates, norm_ig, ig_date)
+
+    # Cross-repo lock: include Autovideo's full history (local sibling or private GitHub raw with token)
     av_hist = None
     sibling_av = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Autovideo", "history.json"))
     if os.path.exists(sibling_av):
@@ -454,54 +542,80 @@ def build_blocked_lock(history):
             if not isinstance(run, dict):
                 continue
             d_str = str(run.get("date_ist") or "")
-            if d_str and d_str < cutoff_date:
-                continue
             for id_k in ("anilist_id", "id"):
                 if run.get(id_k) is not None:
                     try:
-                        blocked_ids.add(int(run[id_k]))
+                        av_id = int(run[id_k])
+                        blocked_ids.add(av_id)
+                        _record_lock_date(id_dates, av_id, d_str)
                     except Exception:
                         pass
             for t_cand in [run.get("title"), *(run.get("canonical_titles") or [])]:
                 norm_av = normalize_title(t_cand)
                 if norm_av:
                     blocked_titles.add(norm_av)
+                    _record_lock_date(title_dates, norm_av, d_str)
 
     print(
-        f"[DupLock] Active 30d lock: {len(blocked_ids)} AniList IDs, "
-        f"{len(blocked_titles)} normalized titles ({len(yt_titles)} from YouTube)."
+        f"[DupLock] Full history lock: {len(blocked_ids)} AniList IDs, "
+        f"{len(blocked_titles)} normalized titles ({len(yt_titles)} YouTube, {len(ig_titles)} Instagram)."
     )
-    return {"ids": blocked_ids, "titles": blocked_titles, "yt_titles": yt_titles}
+    return {
+        "ids": blocked_ids,
+        "titles": blocked_titles,
+        "yt_titles": yt_titles,
+        "ig_titles": ig_titles,
+        "id_dates": id_dates,
+        "title_dates": title_dates,
+    }
+
+
+def get_last_posted_date(item_id, history, media=None, lock=None):
+    """Return latest YYYY-MM-DD date this item/title was posted, or '' if never posted."""
+    dates = []
+    if item_id is not None:
+        try:
+            mid = int(item_id)
+            d = (lock or {}).get("id_dates", {}).get(mid)
+            if d:
+                dates.append(d)
+        except Exception:
+            pass
+        hd = (history or {}).get(str(item_id))
+        if isinstance(hd, str) and len(hd) >= 10:
+            dates.append(hd[:10])
+    if media is not None and lock:
+        t_dates = lock.get("title_dates") or {}
+        for alias in extract_canonical_titles(media):
+            if alias in t_dates:
+                dates.append(t_dates[alias])
+    return max(dates) if dates else ""
 
 
 def is_recently_posted(manga_id, history, media=None, lock=None):
+    """True if blocked by safety/blocklist or ever posted across YT/IG/TG/RSS/Autovideo."""
     allowed, _ = check_media_allowed(media if media is not None else manga_id)
     if not allowed:
         return True
     if manga_id is not None:
         try:
             mid = int(manga_id)
-            if lock and mid in lock["ids"]:
+            if lock and mid in (lock.get("ids") or set()):
                 return True
         except Exception:
             pass
     last_date_str = (history or {}).get(str(manga_id))
-    if isinstance(last_date_str, str):
-        try:
-            last_date = datetime.strptime(last_date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            if (datetime.now(timezone.utc) - last_date).days < NO_REPEAT_DAYS:
-                return True
-        except Exception:
-            pass
+    if isinstance(last_date_str, str) and last_date_str.strip():
+        return True
     if lock and media is not None:
+        all_titles = (
+            (lock.get("titles") or set())
+            | (lock.get("yt_titles") or set())
+            | (lock.get("ig_titles") or set())
+        )
         for alias in extract_canonical_titles(media):
-            if alias in lock["titles"] or alias in lock["yt_titles"]:
+            if alias in all_titles:
                 return True
-            if len(alias) >= 5:
-                pat = re.compile(rf"\b{re.escape(alias)}\b")
-                for yt_t in lock["yt_titles"]:
-                    if pat.search(yt_t):
-                        return True
     return False
 
 def load_font(size, bold=True):
@@ -2364,12 +2478,14 @@ def fetch_page(page, per_page, sort_by):
     return data["data"]["Page"]["media"]
 
 def fetch_manga(history, lock=None):
-    """Fetch 3 manga (mix of classic/popular and new/trending) not posted in the last 30 days."""
+    """Fetch 3 manga never posted before, searching further AniList pages and falling back to oldest-posted."""
     if lock is None and history:
         lock = build_blocked_lock(history)
     day_of_year = datetime.now(timezone.utc).timetuple().tm_yday
     seen = set()
     combined = []
+    fallback_seen = set()
+    fallback_posted = []
 
     sources = [
         ("POPULARITY_DESC", (day_of_year % 40) + 1),
@@ -2378,13 +2494,18 @@ def fetch_manga(history, lock=None):
     ]
 
     for sort_by, start_page in sources:
-        for offset in range(5):
+        pages_to_scan = list(range(start_page, start_page + 15)) + list(range(1, start_page))
+        for page_num in pages_to_scan:
             if len(combined) >= 3:
                 break
             try:
-                items = fetch_page(start_page + offset, 6, sort_by)
+                items = fetch_page(page_num, 20, sort_by)
             except Exception as e:
-                print(f"AniList fetch warning ({sort_by} p{start_page + offset}): {e}")
+                print(f"AniList fetch warning ({sort_by} p{page_num}): {e}")
+                continue
+            if not items:
+                if page_num >= start_page:
+                    break
                 continue
             random.shuffle(items)
             for item in items:
@@ -2398,9 +2519,20 @@ def fetch_manga(history, lock=None):
                     combined.append(item)
                     if len(combined) >= 3:
                         break
-        if len(combined) >= 3:
-            break
+                elif mid not in seen and mid not in fallback_seen:
+                    fallback_seen.add(mid)
+                    fallback_posted.append(item)
 
+    if len(combined) < 3 and fallback_posted:
+        fallback_posted.sort(
+            key=lambda it: get_last_posted_date(it.get("id"), history, media=it, lock=lock) or "0000-00-00"
+        )
+        for item in fallback_posted:
+            if len(combined) >= 3:
+                break
+            if item["id"] not in seen:
+                seen.add(item["id"])
+                combined.append(item)
     return combined
 
 def build_rss(items, history):
@@ -2592,6 +2724,7 @@ def generate_sitemap(output_path="sitemap.xml"):
 JP_ANIME_QUERY = """
 query ($page: Int, $perPage: Int, $sort: [MediaSort]) {
   Page(page: $page, perPage: $perPage) {
+    pageInfo { hasNextPage }
     media(type: ANIME, countryOfOrigin: "JP", sort: $sort, isAdult: false) {
       id
       idMal
@@ -2923,51 +3056,95 @@ def fetch_jp_anime_for_shorts(history, count=2, exclude_ids=None, lock=None):
 
     candidate_pool = []
     thin_fallback = []
+    fallback_seen = set(seen)
+    fallback_posted = []
     target_pool_size = max(count * 4, 8)
     import hook_master
+
+    def _scan_jp_page(sort_by, page_num):
+        payload = json.dumps({
+            "query": JP_ANIME_QUERY,
+            "variables": {"page": page_num, "perPage": 20, "sort": [sort_by]},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            ANILIST_API,
+            data=payload,
+            headers={"Content-Type": "application/json", "User-Agent": "KomaVelt-RSS-Bot/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            page_data = (json.loads(resp.read().decode("utf-8")).get("data") or {}).get("Page") or {}
+        return page_data.get("media") or [], (page_data.get("pageInfo") or {}).get("hasNextPage")
+
+    def _process_jp_items(items):
+        random.shuffle(items)
+        for item in items:
+            if item.get("countryOfOrigin") != "JP":
+                continue
+            mid = item.get("id")
+            allowed, block_reason = check_media_allowed(item)
+            if not allowed:
+                print(f"[JP-Shorts] Skipping '{(item.get('title') or {}).get('english') or (item.get('title') or {}).get('romaji')}' (id={mid}): {block_reason}")
+                continue
+            if not mid or mid in seen:
+                continue
+            raw_desc = sanitize_text(item.get("description") or "")
+            is_thin = hook_master.is_synopsis_too_thin(raw_desc)
+            if not is_recently_posted(mid, history, media=item, lock=lock):
+                seen.add(mid)
+                if is_thin:
+                    t_dbg = (item.get("title") or {}).get("english") or (item.get("title") or {}).get("romaji") or mid
+                    print(f"[JP-Shorts] Skipping '{t_dbg}' (id={mid}): synopsis too thin")
+                    thin_fallback.append(item)
+                    continue
+                candidate_pool.append(item)
+                if len(candidate_pool) >= target_pool_size:
+                    break
+            elif not is_thin and mid not in fallback_seen:
+                fallback_seen.add(mid)
+                fallback_posted.append(item)
+
     for sort_by, start_page in sources:
-        for offset in range(6):
+        for offset in range(15):
             if len(candidate_pool) >= target_pool_size:
                 break
-            payload = json.dumps({
-                "query": JP_ANIME_QUERY,
-                "variables": {"page": start_page + offset, "perPage": 12, "sort": [sort_by]},
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                ANILIST_API,
-                data=payload,
-                headers={"Content-Type": "application/json", "User-Agent": "KomaVelt-RSS-Bot/1.0"},
-            )
             try:
-                with urllib.request.urlopen(req, timeout=20) as resp:
-                    items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
+                items, has_next = _scan_jp_page(sort_by, start_page + offset)
             except Exception as err:
                 print(f"[JP-Shorts] AniList fetch warning ({sort_by}): {err}")
                 continue
-            random.shuffle(items)
-            for item in items:
-                if item.get("countryOfOrigin") != "JP":
-                    continue
-                mid = item.get("id")
-                allowed, block_reason = check_media_allowed(item)
-                if not allowed:
-                    print(f"[JP-Shorts] Skipping '{(item.get('title') or {}).get('english') or (item.get('title') or {}).get('romaji')}' (id={mid}): {block_reason}")
-                    continue
-                if mid and mid not in seen and not is_recently_posted(mid, history, media=item, lock=lock):
-                    seen.add(mid)
-                    raw_desc = sanitize_text(item.get("description") or "")
-                    if hook_master.is_synopsis_too_thin(raw_desc):
-                        t_dbg = (item.get("title") or {}).get("english") or (item.get("title") or {}).get("romaji") or mid
-                        print(f"[JP-Shorts] Skipping '{t_dbg}' (id={mid}): synopsis too thin")
-                        thin_fallback.append(item)
-                        continue
-                    candidate_pool.append(item)
-                    if len(candidate_pool) >= target_pool_size:
-                        break
+            if not items:
+                break
+            _process_jp_items(items)
+            if has_next is False:
+                break
         if len(candidate_pool) >= target_pool_size:
             break
+
+    if not candidate_pool:
+        for sort_by, start_page in sources:
+            for page_num in range(1, start_page):
+                if len(candidate_pool) >= target_pool_size:
+                    break
+                try:
+                    items, _ = _scan_jp_page(sort_by, page_num)
+                except Exception as err:
+                    print(f"[JP-Shorts] AniList fetch warning ({sort_by} p{page_num}): {err}")
+                    continue
+                if not items:
+                    break
+                _process_jp_items(items)
+            if len(candidate_pool) >= target_pool_size:
+                break
+
     if not candidate_pool and thin_fallback:
         candidate_pool = thin_fallback[:target_pool_size]
+    elif not candidate_pool and fallback_posted:
+        fallback_posted.sort(
+            key=lambda it: get_last_posted_date(it.get("id"), history, media=it, lock=lock) or "0000-00-00"
+        )
+        for it in fallback_posted[:target_pool_size]:
+            it["_repost_fallback"] = True
+        candidate_pool = fallback_posted[:target_pool_size]
 
     try:
         from short_voice_engine import select_series_with_gemini
@@ -3221,6 +3398,7 @@ def prepare_daily_jp_anime_shorts(history):
             "category": "jp_anime",
             "countryOfOrigin": "JP",
             "title": title,
+            **({"repost_fallback": True} if m.get("_repost_fallback") else {}),
             "youtube_title": script_meta.get("youtube_title") or "",
             "youtube_description": script_meta.get("youtube_description") or "",
             "verdict": script_meta.get("verdict") or "",
@@ -3278,8 +3456,6 @@ if __name__ == "__main__":
     else:
         history = load_history()
         manga_list = fetch_manga(history)
-        if not manga_list:
-            manga_list = fetch_manga({})
         build_rss(manga_list, history)
         generate_sitemap()
 

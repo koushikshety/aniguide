@@ -35,6 +35,7 @@ from generate_rss import (
     fetch_new_releasing_movies,
     fetch_official_media_visuals,
     format_movie_release_date,
+    get_last_posted_date,
     is_queued_entry_blocked,
     is_recently_posted,
     is_unreleased_media,
@@ -57,6 +58,7 @@ DONGHUA_HISTORY_KEY = "_donghua_posts"
 DONGHUA_QUERY = """
 query ($page: Int, $perPage: Int) {
   Page(page: $page, perPage: $perPage) {
+    pageInfo { hasNextPage }
     media(type: ANIME, countryOfOrigin: "CN", sort: POPULARITY_DESC, isAdult: false) {
       id
       idMal
@@ -353,24 +355,23 @@ def update_daily_donghua(post_to_telegram_fn=None):
 
     candidate_pool = []
     thin_fallback = []
+    fallback_seen = set(seen_cn)
+    fallback_posted = []
     target_pool_size = max(cn_quota * 4, 8)
     import hook_master
-    for offset in range(10):
-        if len(candidate_pool) >= target_pool_size:
-            break
-        page = start_page + offset
-        payload = json.dumps({"query": DONGHUA_QUERY, "variables": {"page": page, "perPage": 10}}).encode("utf-8")
+
+    def _scan_cn_page(page_num):
+        payload = json.dumps({"query": DONGHUA_QUERY, "variables": {"page": page_num, "perPage": 20}}).encode("utf-8")
         req = urllib.request.Request(
             ANILIST_API,
             data=payload,
             headers={"Content-Type": "application/json", "User-Agent": "KomaVeltBot/1.0"},
         )
-        try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                raw_items = json.loads(resp.read().decode("utf-8"))["data"]["Page"]["media"]
-        except Exception as e:
-            print(f"Dynamic Donghua fetch error (page {page}):", e)
-            continue
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            page_data = (json.loads(resp.read().decode("utf-8")).get("data") or {}).get("Page") or {}
+        return page_data.get("media") or [], (page_data.get("pageInfo") or {}).get("hasNextPage")
+
+    def _process_cn_items(raw_items):
         for m in raw_items:
             if m.get("countryOfOrigin") != "CN":
                 continue
@@ -379,10 +380,13 @@ def update_daily_donghua(post_to_telegram_fn=None):
             if not allowed:
                 print(f"[Donghua] Skipping '{(m.get('title') or {}).get('english') or (m.get('title') or {}).get('romaji')}' (id={mid}): {block_reason}")
                 continue
-            if mid and mid not in seen_cn and not is_recently_posted(mid, history, media=m, lock=lock):
+            if not mid or mid in seen_cn:
+                continue
+            raw_desc = sanitize_text(m.get("description") or "")
+            is_thin = hook_master.is_synopsis_too_thin(raw_desc)
+            if not is_recently_posted(mid, history, media=m, lock=lock):
                 seen_cn.add(mid)
-                raw_desc = sanitize_text(m.get("description") or "")
-                if hook_master.is_synopsis_too_thin(raw_desc):
+                if is_thin:
                     t_dbg = (m.get("title") or {}).get("english") or (m.get("title") or {}).get("romaji") or mid
                     print(f"[Donghua] Skipping '{t_dbg}' (id={mid}): synopsis too thin")
                     thin_fallback.append(m)
@@ -390,8 +394,47 @@ def update_daily_donghua(post_to_telegram_fn=None):
                 candidate_pool.append(m)
                 if len(candidate_pool) >= target_pool_size:
                     break
+            elif not is_thin and mid not in fallback_seen:
+                fallback_seen.add(mid)
+                fallback_posted.append(m)
+
+    for offset in range(20):
+        if len(candidate_pool) >= target_pool_size:
+            break
+        page = start_page + offset
+        try:
+            raw_items, has_next = _scan_cn_page(page)
+        except Exception as e:
+            print(f"Dynamic Donghua fetch error (page {page}):", e)
+            continue
+        if not raw_items:
+            break
+        _process_cn_items(raw_items)
+        if has_next is False:
+            break
+
+    if not candidate_pool:
+        for page in range(1, start_page):
+            if len(candidate_pool) >= target_pool_size:
+                break
+            try:
+                raw_items, _ = _scan_cn_page(page)
+            except Exception as e:
+                print(f"Dynamic Donghua fetch error (page {page}):", e)
+                continue
+            if not raw_items:
+                break
+            _process_cn_items(raw_items)
+
     if not candidate_pool and thin_fallback:
         candidate_pool = thin_fallback[:target_pool_size]
+    elif not candidate_pool and fallback_posted:
+        fallback_posted.sort(
+            key=lambda it: get_last_posted_date(it.get("id"), history, media=it, lock=lock) or "0000-00-00"
+        )
+        for it in fallback_posted[:target_pool_size]:
+            it["_repost_fallback"] = True
+        candidate_pool = fallback_posted[:target_pool_size]
 
     try:
         from short_voice_engine import select_series_with_gemini
@@ -527,6 +570,7 @@ def update_daily_donghua(post_to_telegram_fn=None):
             "category": "cn_donghua",
             "countryOfOrigin": "CN",
             "title": title,
+            **({"repost_fallback": True} if m.get("_repost_fallback") else {}),
             "youtube_title": (script_meta or {}).get("youtube_title") or "",
             "youtube_description": (script_meta or {}).get("youtube_description") or "",
             "verdict": (script_meta or {}).get("verdict") or "",

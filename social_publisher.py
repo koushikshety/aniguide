@@ -876,32 +876,52 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
     total = len(entries)
     print(f"[Social] {today_ist} IST: {total} queued Short(s). Already published: {published_counts}")
 
-    # Shared 30-day YouTube upload check (catches Autovideo uploads without cross-repo PAT)
-    yt_lock_titles = []
+    # Shared YouTube & Instagram upload check (catches cross-repo uploads without PAT)
+    yt_lock_titles = set()
+    ig_lock_titles = set()
+    ig_lock_ids = set()
     try:
-        from generate_rss import fetch_youtube_recent_uploads, normalize_title
-        yt_lock_titles = [normalize_title(t) for t in fetch_youtube_recent_uploads(days=30, max_items=150)]
-        yt_lock_titles = [t for t in yt_lock_titles if t]
+        from generate_rss import _clean_youtube_title_for_lock, fetch_instagram_recent_posts, fetch_youtube_recent_uploads, normalize_title
+        for t in fetch_youtube_recent_uploads(days=None, max_items=500):
+            nt = normalize_title(_clean_youtube_title_for_lock(t))
+            if nt:
+                yt_lock_titles.add(nt)
+        for ig_p in fetch_instagram_recent_posts(days=None, max_items=200):
+            if isinstance(ig_p, dict):
+                if ig_p.get("id") is not None:
+                    try:
+                        ig_lock_ids.add(int(ig_p["id"]))
+                    except Exception:
+                        pass
+                nt = normalize_title(ig_p.get("title"))
+                if nt:
+                    ig_lock_titles.add(nt)
     except Exception as err:
-        print(f"[DupLock] social_publisher YouTube lock skipped (fail-open): {err}")
+        print(f"[DupLock] social_publisher platform lock skipped (fail-open): {err}")
 
-    def _matches_yt_lock(entry_obj):
-        if not yt_lock_titles:
+    def _matches_platform_lock(entry_obj):
+        if entry_obj.get("repost_fallback"):
             return False
+        if not (yt_lock_titles or ig_lock_titles or ig_lock_ids):
+            return False
+        for id_k in ("anilist_id", "id"):
+            if entry_obj.get(id_k) is not None:
+                try:
+                    if int(entry_obj[id_k]) in ig_lock_ids:
+                        return True
+                except Exception:
+                    pass
         try:
             from generate_rss import normalize_title
         except Exception:
             return False
+        all_platform_titles = yt_lock_titles | ig_lock_titles
         aliases = [normalize_title(entry_obj.get("title"))]
         for ct in entry_obj.get("canonical_titles") or []:
             aliases.append(normalize_title(ct))
         for alias in [a for a in aliases if a]:
-            if alias in yt_lock_titles:
+            if alias in all_platform_titles:
                 return True
-            if len(alias) >= 5:
-                pat = re.compile(rf"\b{re.escape(alias)}\b")
-                if any(pat.search(yt_t) for yt_t in yt_lock_titles):
-                    return True
         return False
 
     for idx, entry in enumerate(entries, start=1):
@@ -933,10 +953,10 @@ def publish_daily_donghua(history_file=HISTORY_FILE, date_iso=None):
         if not already_started and published_counts[cat] >= SHORTS_DAILY_QUOTA[cat]:
             print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: {today_ist} IST quota ({SHORTS_DAILY_QUOTA[cat]}) reached.")
             continue
-        if not already_started and _matches_yt_lock(entry):
-            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: matched 30-day YouTube upload lock (excluded from quota).")
+        if not already_started and _matches_platform_lock(entry):
+            print(f"[Social] ({idx}/{total}) Skipping '{title}' [{cat}]: matched platform upload lock (excluded from quota).")
             entry["blocked_duplicate"] = True
-            entry["blocked_reason"] = "youtube_30d_lock"
+            entry["blocked_reason"] = "platform_history_lock"
             save_posted_history(history, history_file)
             continue
 

@@ -416,25 +416,23 @@
       (d.anilist_ids||[]).forEach(id=>BLOCKED_IDS.add(Number(id)));
       (d.titles||[]).forEach(t=>{const n=normFilterTitle(t);if(n)BLOCKED_TITLES.add(n);});
     }).catch(()=>{});
-    const MINOR_RE=/\b(?:minor|minors|child|children|kid|kids|underage|little\s+girl|little\s+boy|young\s+girl|young\s+boy|schoolgirl|schoolboy|middle[- ]school(?:er)?|junior[- ]high(?:er)?|elementary[- ]school(?:er)?|grade[- ]school(?:er)?|teenager|teenage\s+(?:girl|boy)|(?:[4-9]|1[0-7])[- ]year[- ]old|(?:girl|boy)\s+aged\s+(?:[4-9]|1[0-7]))\b/i;
-    const ABDUCT_RE=/\b(?:abduct(?:s|ed|ing|ion)?|kidnap(?:s|ped|ping|per|pers)?|captive|held\s+captive|taken\s+captive|locks?\s+(?:her|him|them)\s+(?:up|away)|stockholm\s+syndrome|traffick(?:ed|ing))\b/i;
-    const ABUSE_RE=/\b(?:abus(?:e|ed|es|ing|ive)|domestic\s+violence|(?:physical|sexual|emotional|child)\s+abuse|maltreat(?:ed|ment)?|molest(?:s|ed|ing|ation)?|sexually\s+assault(?:s|ed|ing)?|groom(?:s|ed|ing))\b/i;
-    const ADULT_PARTNER_RE=/\b(?:adult|adults|grown\s+man|grown\s+woman|older\s+man|older\s+woman|teacher|professor|sensei|uncle|stepfather|stepdad|stepbrother|kidnapper|captor|stalker|middle[- ]aged|salaryman|office\s+worker|(?:2[0-9]|3[0-9]|4[0-9]|5[0-9])[- ]year[- ]old)\b/i;
-    const ROMANCE_RE=/\b(?:romanc(?:e|es|ing|tic)|falls?\s+in\s+love|in\s+love\s+with|marry|marries|marriage|wedding|get\s+married|dating|dates|lovers?|engaged|engagement|affair|seduce(?:s|d|ing)?|groom(?:s|ed|ing)|confess(?:es|ed)?\s+(?:his|her)\s+love|live\s+together\s+as\s+(?:a\s+)?couple|promise\s+to\s+marry)\b/i;
-    const EXPLICIT_MINOR_ROMANCE_RE=/\b(?:pedophil(?:e|ia)|lolicon|shotacon|child\s+bride|underage\s+(?:romance|relationship|lover|marriage)|marries\s+a\s+(?:child|minor|little\s+girl|(?:[4-9]|1[0-5])[- ]year[- ]old))\b/i;
-    const BENIGN_ABUSE_RE=/\b(?:abuse\s+of\s+(?:power|authority|magic|trust)|abusing\s+(?:his|her|their|its)\s+(?:power|powers|authority|ability|abilities|system)|(?:drug|substance|alcohol)\s+abuse)\b/gi;
+    const EXPLICIT_UNDERAGE_TAGS = new Set([
+      "lolicon",
+      "shotacon",
+      "pedophilia",
+      "child abuse",
+      "grooming",
+      "child abduction",
+    ]);
     function isMediaAllowed(m){
       if(!m) return false;
       if(typeof m==="number"||typeof m==="string") return !BLOCKED_IDS.has(Number(m));
+      if(m.isAdult===true) return false;
       if(BLOCKED_IDS.has(Number(m.id))) return false;
-      const titles=[m.title?.english,m.title?.romaji,m.title?.native].filter(Boolean);
+      const titles=[m.title?.english,m.title?.romaji,m.title?.native,...(Array.isArray(m.synonyms)?m.synonyms:[])].filter(Boolean);
       if(titles.some(t=>BLOCKED_TITLES.has(normFilterTitle(t)))) return false;
-      const text=[...titles,(m.description||"").replace(/<[^>]*>/g," ")].join(" ");
-      if(EXPLICIT_MINOR_ROMANCE_RE.test(text)) return false;
-      const hasMinor=MINOR_RE.test(text);
-      if(hasMinor&&(ABDUCT_RE.test(text)||ABUSE_RE.test(text.replace(BENIGN_ABUSE_RE," "))||(ADULT_PARTNER_RE.test(text)&&ROMANCE_RE.test(text)))) return false;
-      const genres=(m.genres||[]).map(g=>String(g).toLowerCase());
-      if(genres.includes("romance")&&hasMinor&&(ADULT_PARTNER_RE.test(text)||ABDUCT_RE.test(text))) return false;
+      const tags=(Array.isArray(m.tags)?m.tags:[]).map(t=>String(typeof t==="string"?t:t?.name||"").trim().toLowerCase()).filter(Boolean);
+      if(tags.some(t=>EXPLICIT_UNDERAGE_TAGS.has(t))) return false;
       return true;
     }
     const getSaved = () => { try { return JSON.parse(localStorage.getItem("kv_saved")||"{}"); } catch { return {}; } };
@@ -516,7 +514,7 @@
       if(!append){page=1;mode=m;searchQ=q;grid.innerHTML=Array(10).fill('<div class="skeleton"></div>').join("");wrap.style.display="none";}
       const vars={page,type:m==="manga"?"MANGA":"ANIME",sort:q?["SEARCH_MATCH"]:m==="this_year"?["SCORE_DESC"]:m==="manga"?["POPULARITY_DESC"]:["TRENDING_DESC"]};
       if(q)vars.search=q;else if(m==="this_month"){vars.season="FALL";vars.seasonYear=2026;}else if(m==="this_year")vars.seasonYear=2026;
-      const gql=`query($page:Int,$search:String,$season:MediaSeason,$seasonYear:Int,$type:MediaType,$sort:[MediaSort]){Page(page:$page,perPage:40){pageInfo{total hasNextPage}media(search:$search,season:$season,seasonYear:$seasonYear,type:$type,sort:$sort,isAdult:false){id type chapters volumes title{english romaji native}format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres}}}`;
+      const gql=`query($page:Int,$search:String,$season:MediaSeason,$seasonYear:Int,$type:MediaType,$sort:[MediaSort]){Page(page:$page,perPage:40){pageInfo{total hasNextPage}media(search:$search,season:$season,seasonYear:$seasonYear,type:$type,sort:$sort,isAdult:false){id isAdult type chapters volumes title{english romaji native}synonyms format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres tags{name}}}}`;
       try{
         await blocklistReady;
         const res=await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:vars})});
@@ -536,7 +534,7 @@
       await blocklistReady;
       if (!isMediaAllowed(id)) return null;
       if (cache[id]) return isMediaAllowed(cache[id]) ? cache[id] : null;
-      const gql = `query($id:Int){Media(id:$id,isAdult:false){id type chapters volumes title{english romaji native}format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres}}`;
+      const gql = `query($id:Int){Media(id:$id,isAdult:false){id isAdult type chapters volumes title{english romaji native}synonyms format episodes status duration season seasonYear averageScore description(asHtml:false) bannerImage coverImage{extraLarge large} nextAiringEpisode{airingAt episode} genres tags{name}}}`;
       try {
         const res = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:gql,variables:{id:Number(id)}})});
         const media = (await res.json())?.data?.Media;

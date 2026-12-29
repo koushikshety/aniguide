@@ -1776,6 +1776,161 @@ class TestAniguideRegressionAll(unittest.TestCase):
         )
         self.assertEqual(raw_cov, "https://raw.githubusercontent.com/koushikshety/aniguide/main/reels/jp_anime_123_20261229_cover.jpg")
 
+    def test_website_filter_and_forever_repeat_rule(self) -> None:
+        """Verify website-only filter rules, forever history, YT/IG/TG/Autovideo locks, pagination, longest-ago fallback, and season/movie distinction."""
+        import json
+        from datetime import datetime, timezone
+        import content_filter
+
+        # 1. Website HTMLs hide ONLY blocklist.json, isAdult, and explicit underage tags (no story-text regexes)
+        for html_name in ("index.html", "donghua-manhua.html"):
+            html_src = (ROOT / html_name).read_text(encoding="utf-8")
+            self.assertIn("blocklist.json", html_src)
+            self.assertIn("EXPLICIT_UNDERAGE_TAGS", html_src)
+            self.assertIn("m.isAdult===true", html_src.replace(" ", ""))
+            self.assertIn("tags{name}", html_src)
+            for post_only_re in ("MINOR_RE", "ABDUCT_RE", "ABUSE_RE", "ADULT_PARTNER_RE", "EXPLICIT_MINOR_ROMANCE_RE"):
+                self.assertNotIn(post_only_re, html_src, f"{html_name} should not contain post-only {post_only_re}")
+
+        # Posts still use the full safety filter
+        ok_post, post_reason = content_filter.check_media_allowed({
+            "id": 910001,
+            "title": {"english": "Post Safety Test"},
+            "description": "A 14-year-old girl is kidnapped and held captive.",
+            "genres": ["Drama"],
+        })
+        self.assertFalse(ok_post)
+        self.assertEqual(post_reason, "safety:minor_abduction")
+
+        # 2. New season or movie is a new title
+        self.assertNotEqual(
+            generate_rss.normalize_title("Jujutsu Kaisen"),
+            generate_rss.normalize_title("Jujutsu Kaisen Season 2"),
+        )
+        self.assertNotEqual(
+            generate_rss.normalize_title("Jujutsu Kaisen"),
+            generate_rss.normalize_title("Jujutsu Kaisen The Movie"),
+        )
+        self.assertNotEqual(
+            generate_rss.normalize_title("Attack on Titan"),
+            generate_rss.normalize_title("Attack on Titan Final Season"),
+        )
+
+        # 3. Full post history is kept forever (even >30 days old)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hist_file = Path(tmpdir) / "posted_history.json"
+            old_hist = {
+                "111": "2024-01-15",
+                "_shorts_posts": {"2024-02-01": [{"id": 222, "title": "Old Short", "youtube": True}]},
+                "_donghua_posts": {"2024-03-01": [{"id": 333, "title": "Old Donghua", "instagram": True}]},
+                "telegram_posts": {"2024-04-01": [{"anilist_id": 444, "title": "Old TG", "category": "jp_anime"}]},
+            }
+            with mock.patch.object(generate_rss, "HISTORY_FILE", str(hist_file)):
+                generate_rss.save_history(old_hist)
+            saved = json.loads(hist_file.read_text(encoding="utf-8"))
+            self.assertEqual(saved["111"], "2024-01-15")
+            self.assertIn("2024-02-01", saved["_shorts_posts"])
+            self.assertIn("2024-03-01", saved["_donghua_posts"])
+            self.assertIn("2024-04-01", saved["telegram_posts"])
+
+        # 4. YouTube, Instagram, Telegram, and Autovideo history all count (even >30 days ago)
+        hist_all = {
+            "1001": "2024-05-01",
+            "telegram_posts": {
+                "2024-06-01": [{"anilist_id": 1002, "title": "Telegram Old Pick (Donghua)", "category": "cn_donghua"}]
+            },
+            "_shorts_posts": {
+                "2024-07-01": [{"id": 1003, "title": "Instagram Local Pick", "instagram": True, "instagram_id": "ig_1"}]
+            },
+        }
+        fake_av_resp = mock.MagicMock(status_code=200)
+        fake_av_resp.json.return_value = {
+            "daily_runs": [{"date_ist": "2024-01-10", "anilist_id": 1004, "title": "Autovideo Old Pick"}]
+        }
+        with (
+            mock.patch.object(generate_rss.os.path, "exists", side_effect=lambda p: False if "Autovideo" in str(p) else True),
+            mock.patch("requests.get", return_value=fake_av_resp),
+            mock.patch.object(generate_rss, "fetch_youtube_recent_uploads", return_value=["Jujutsu Kaisen — Anime #Shorts"]),
+            mock.patch.object(generate_rss, "fetch_instagram_recent_posts", return_value=[{"id": 1005, "title": "IG Remote Pick", "date": "2024-08-01"}]),
+        ):
+            lock = generate_rss.build_blocked_lock(hist_all)
+
+        for blocked_id in (1001, 1002, 1003, 1004, 1005):
+            self.assertIn(blocked_id, lock["ids"])
+        self.assertTrue(generate_rss.is_recently_posted(1002, hist_all, media={"id": 1002, "title": {"english": "Telegram Old Pick"}}, lock=lock))
+        self.assertTrue(generate_rss.is_recently_posted(9999, hist_all, media={"id": 9999, "title": {"english": "Jujutsu Kaisen"}}, lock=lock))
+        # Season 2 & Movie of a posted series are NOT blocked
+        self.assertFalse(generate_rss.is_recently_posted(9998, hist_all, media={"id": 9998, "title": {"english": "Jujutsu Kaisen Season 2"}}, lock=lock))
+        self.assertFalse(generate_rss.is_recently_posted(9997, hist_all, media={"id": 9997, "title": {"english": "Jujutsu Kaisen The Movie"}}, lock=lock))
+
+        # 5. Pagination: never repost >30d title while unposted exists on later page; fallback to longest-ago when none left
+        m_old = {"id": 2001, "title": {"english": "Old Manga 2024"}, "description": "A rich manga story about swordsmanship.", "genres": ["Action"]}
+        m_newer = {"id": 2002, "title": {"english": "Newer Manga 2025"}, "description": "A rich manga story about alchemy.", "genres": ["Fantasy"]}
+        m_fresh = {"id": 2003, "title": {"english": "Fresh Unposted Manga"}, "description": "A rich manga story about pirates.", "genres": ["Adventure"]}
+        m_oldest = {"id": 2004, "title": {"english": "Oldest Manga 2023"}, "description": "A rich manga story about ninjas.", "genres": ["Action"]}
+
+        hist_manga = {"2001": "2024-06-01", "2002": "2025-11-01", "2004": "2023-02-01"}
+        with (
+            mock.patch.object(generate_rss, "fetch_youtube_recent_uploads", return_value=[]),
+            mock.patch.object(generate_rss, "fetch_instagram_recent_posts", return_value=[]),
+            mock.patch.object(generate_rss, "build_blocked_lock", return_value={
+                "ids": {2001, 2002, 2004},
+                "titles": set(),
+                "yt_titles": set(),
+                "ig_titles": set(),
+                "id_dates": {2001: "2024-06-01", 2002: "2025-11-01", 2004: "2023-02-01"},
+                "title_dates": {},
+            }),
+        ):
+            # Page 1 has only old posted items, Page 2 has fresh unposted item -> fresh item must be picked first
+            def _fake_fetch_page_with_fresh(page, per_page, sort_by):
+                if sort_by == "POPULARITY_DESC" and page == (datetime.now(timezone.utc).timetuple().tm_yday % 40) + 1:
+                    return [m_old, m_newer]
+                if sort_by == "POPULARITY_DESC" and page == ((datetime.now(timezone.utc).timetuple().tm_yday % 40) + 2):
+                    return [m_fresh]
+                return []
+
+            with mock.patch.object(generate_rss, "fetch_page", side_effect=_fake_fetch_page_with_fresh):
+                picked_fresh = generate_rss.fetch_manga(hist_manga)
+            self.assertIn(2003, [p["id"] for p in picked_fresh])
+            self.assertEqual(picked_fresh[0]["id"], 2003)
+
+            # When NO unposted items exist anywhere, pick longest-ago first (2023 -> 2024 -> 2025)
+            def _fake_fetch_page_all_posted(page, per_page, sort_by):
+                if sort_by == "POPULARITY_DESC" and page == (datetime.now(timezone.utc).timetuple().tm_yday % 40) + 1:
+                    return [m_newer, m_old, m_oldest]
+                return []
+
+            with mock.patch.object(generate_rss, "fetch_page", side_effect=_fake_fetch_page_all_posted):
+                picked_fallback = generate_rss.fetch_manga(hist_manga)
+            self.assertEqual([p["id"] for p in picked_fallback], [2004, 2001, 2002])
+
+        # 6. JP Shorts longest-ago fallback sets _repost_fallback and is not blocked by is_queued_entry_blocked
+        jp_newer = {
+            "id": 3001, "countryOfOrigin": "JP", "title": {"english": "JP Newer"},
+            "description": "After an ancient seal shatters across the capital, a disgraced knight must protect the last heir.",
+            "genres": ["Action"], "tags": [], "isAdult": False,
+        }
+        jp_oldest = {
+            "id": 3002, "countryOfOrigin": "JP", "title": {"english": "JP Oldest"},
+            "description": "A banished mage returns to the academy to stop a secret coup before the winter solstice.",
+            "genres": ["Fantasy"], "tags": [], "isAdult": False,
+        }
+        fake_jp_resp = mock.MagicMock()
+        fake_jp_resp.read.return_value = json.dumps({
+            "data": {"Page": {"pageInfo": {"hasNextPage": False}, "media": [jp_newer, jp_oldest]}}
+        }).encode("utf-8")
+        fake_jp_resp.__enter__.return_value = fake_jp_resp
+        jp_hist = {"3001": "2025-10-01", "3002": "2024-01-01"}
+        jp_lock = {"ids": {3001, 3002}, "titles": set(), "yt_titles": set(), "ig_titles": set(), "id_dates": {3001: "2025-10-01", 3002: "2024-01-01"}, "title_dates": {}}
+        with mock.patch.object(generate_rss, "fetch_new_releasing_movies", return_value=[]), \
+             mock.patch("urllib.request.urlopen", return_value=fake_jp_resp), \
+             mock.patch("short_voice_engine.select_series_with_gemini", side_effect=RuntimeError("no gemini")):
+            picked_jp = generate_rss.fetch_jp_anime_for_shorts(jp_hist, count=1, lock=jp_lock)
+        self.assertEqual([p["id"] for p in picked_jp], [3002])
+        self.assertTrue(picked_jp[0].get("_repost_fallback"))
+        self.assertFalse(generate_rss.is_queued_entry_blocked({"id": 3002, "title": "JP Oldest", "repost_fallback": True}, jp_hist, "2026-12-29", lock=jp_lock))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
