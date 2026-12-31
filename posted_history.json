@@ -129,6 +129,32 @@
         "title": "Chained Soldier",
         "sent_at_ist": "2026-12-30T09:01:30.996045+05:30"
       }
+    ],
+    "2026-12-31": [
+      {
+        "date_ist": "2026-12-31",
+        "anilist_id": 38967,
+        "category": "jp_anime",
+        "message_id": 274,
+        "title": "Onani Master Kurosawa",
+        "sent_at_ist": "2026-12-31T09:01:43.621992+05:30"
+      },
+      {
+        "date_ist": "2026-12-31",
+        "anilist_id": 30664,
+        "category": "jp_anime",
+        "message_id": 275,
+        "title": "Akira",
+        "sent_at_ist": "2026-12-31T09:01:45.800128+05:30"
+      },
+      {
+        "date_ist": "2026-12-31",
+        "anilist_id": 99022,
+        "category": "jp_anime",
+        "message_id": 276,
+        "title": "The Apothecary Diaries",
+        "sent_at_ist": "2026-12-31T09:01:48.193347+05:30"
+      }
     ]
   },
   "85486": "2026-12-27",
@@ -323,12 +349,110 @@
       }
     ],
     "2026-12-29": [],
-    "2026-12-30": []
+    "2026-12-30": [],
+    "2026-12-31": [
+      {
+        "id": 181444,
+        "anilist_id": 181444,
+        "format": "TV",
+        "canonical_titles": [
+          "the fragrant flower blooms with dignity",
+          "kaoru hana wa rin to saku",
+          "kaoru i rin rozkwitaj c z tob",
+          "bloom",
+          "la nobleza de las flores",
+          "kaoru und rin",
+          "g zel kokulu i ekler zarafetle a ar"
+        ],
+        "date": "2026-12-31",
+        "date_ist": "2026-12-31",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "The Fragrant Flower Blooms With Dignity",
+        "youtube_title": "The Fragrant Flower Blooms With Dignity #Shorts",
+        "youtube_description": "Chidori High is a boys school that takes in the dregs of society with the lowest grades. This finished 13-episode TV drama delivers an engaging comedic romance. Start with Episode 1.",
+        "verdict": "This finished 13-episode TV drama delivers an engaging comedic romance.",
+        "where_to_start": "Start with Episode 1.",
+        "hook_pattern": "power_contradiction",
+        "hook_master_category": "jp_anime",
+        "script_beats": [
+          {
+            "id": "hook",
+            "speech_metadata": {
+              "style": "confident storyteller voice, fast and punchy"
+            },
+            "display_text": "Chidori High takes in the dregs of society with lowest grades.",
+            "spoken_text": "Chidori High takes in the dregs of society with lowest grades."
+          },
+          {
+            "id": "stakes",
+            "speech_metadata": {
+              "style": "warm, conversational, intrigued"
+            },
+            "display_text": "This finished TV series spans 13 episodes.",
+            "spoken_text": "This finished TV series spans 13 episodes."
+          },
+          {
+            "id": "escalation",
+            "speech_metadata": {
+              "style": "urgent, tense, curious"
+            },
+            "display_text": "Comedy, drama, and romance drive the story.",
+            "spoken_text": "Comedy, drama, and romance drive the story."
+          },
+          {
+            "id": "turn",
+            "speech_metadata": {
+              "style": "low, serious voice, building tension"
+            },
+            "display_text": "Viewers rate it an impressive 84 percent.",
+            "spoken_text": "Viewers rate it an impressive 84 percent."
+          },
+          {
+            "id": "closer",
+            "speech_metadata": {
+              "style": "crisp, confident, natural ending"
+            },
+            "display_text": "Would you attend Chidori High?",
+            "spoken_text": "Would you attend Chidori High?"
+          }
+        ],
+        "fact_check": {
+          "pass": true,
+          "checked": true,
+          "script_pass": true,
+          "hook_ok": true,
+          "question_ok": true,
+          "reason": "All facts in the script, hook, and question are strictly supported by the source data.",
+          "issues": [],
+          "hook_source_line": "Chidori High is a boys’ school that takes in the dregs of society with the lowest grades.",
+          "question_source_line": "Chidori High is a boys’ school that takes in the dregs of society with the lowest grades."
+        },
+        "vision_qa": {
+          "pass": true
+        },
+        "genres": "Comedy, Drama, Romance",
+        "score": 84,
+        "synopsis": "Chidori High is a boys’ school that takes in the dregs of society with the lowest grades.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=181444&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "['#anime', '#romance', '#comedy', '#drama', '#Shorts']",
+        "reel_file": "reels/jp_anime_181444_20261231.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_181444_20261231.mp4",
+        "cover_file": "reels/jp_anime_181444_20261231_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_181444_20261231_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
+    ]
   },
   "_recent_bgm": [
-    "bgm6.mp3",
     "bgm20.mp3",
-    "bgm22.mp3"
+    "bgm22.mp3",
+    "bgm1.mp3"
   ],
   "216167": "2026-12-27",
   "172192": "2026-12-27",
@@ -470,5 +594,12 @@
   "136807": "2026-12-29",
   "86082": "2026-12-30",
   "33731": "2026-12-30",
-  "106064": "2026-12-30"
+  "106064": "2026-12-30",
+  "38967": "2026-12-31",
+  "30664": "2026-12-31",
+  "99022": "2026-12-31",
+  "181444": "2026-12-31",
+  "_recent_scripts": [
+    "The Fragrant Flower Blooms With Dignity: Chidori High takes in the dregs of society with lowest grades. This finished TV series spans 13 episodes. Comedy, drama, and romance drive the story. Viewers rate it an impressive 84 percent. Would you attend Chidori Hig"
+  ]
 }
