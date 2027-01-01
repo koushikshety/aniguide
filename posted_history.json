@@ -155,6 +155,32 @@
         "title": "The Apothecary Diaries",
         "sent_at_ist": "2026-12-31T09:01:48.193347+05:30"
       }
+    ],
+    "2027-01-01": [
+      {
+        "date_ist": "2027-01-01",
+        "anilist_id": 146983,
+        "category": "jp_anime",
+        "message_id": 278,
+        "title": "Goodbye, Eri",
+        "sent_at_ist": "2027-01-01T09:02:05.961375+05:30"
+      },
+      {
+        "date_ist": "2027-01-01",
+        "anilist_id": 30021,
+        "category": "jp_anime",
+        "message_id": 279,
+        "title": "Death Note",
+        "sent_at_ist": "2027-01-01T09:02:08.310679+05:30"
+      },
+      {
+        "date_ist": "2027-01-01",
+        "anilist_id": 65243,
+        "category": "jp_anime",
+        "message_id": 280,
+        "title": "Haikyu!!",
+        "sent_at_ist": "2027-01-01T09:02:15.116279+05:30"
+      }
     ]
   },
   "85486": "2026-12-27",
@@ -448,12 +474,104 @@
         "youtube_id": "Mxb_bLqGz5s",
         "hook_history_recorded": true
       }
+    ],
+    "2027-01-01": [
+      {
+        "id": 137662,
+        "anilist_id": 137662,
+        "format": "ONA",
+        "canonical_titles": [
+          "release that witch",
+          "fangkai nage n wu",
+          "fangkai nage nuwu"
+        ],
+        "date": "2027-01-01",
+        "date_ist": "2027-01-01",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Release That Witch",
+        "youtube_title": "Release That Witch #Shorts",
+        "youtube_description": "Roland, a modern man reborn as a prince in the dangerous Border Town, rescues the witches Anna and Nana Pine from the Church. This action-packed fantasy ONA features 8 episodes with an AniList score of 80 percent.",
+        "verdict": "Watch this 8-episode fantasy ONA for its unique prince-and-witch survival plot.",
+        "where_to_start": "Start with Episode 1.",
+        "script_beats": [
+          {
+            "id": "hook",
+            "speech_metadata": {
+              "style": "confident storyteller voice, fast and punchy"
+            },
+            "display_text": "Should this be on your watchlist?",
+            "spoken_text": "Should this be on your watchlist?"
+          },
+          {
+            "id": "stakes",
+            "speech_metadata": {
+              "style": "warm, conversational, intrigued"
+            },
+            "display_text": "He is a modern man reborn as a prince.",
+            "spoken_text": "He is a modern man reborn as a prince."
+          },
+          {
+            "id": "escalation",
+            "speech_metadata": {
+              "style": "urgent, tense, curious"
+            },
+            "display_text": "His new home is the dangerous Border Town.",
+            "spoken_text": "His new home is the dangerous Border Town."
+          },
+          {
+            "id": "turn",
+            "speech_metadata": {
+              "style": "low, serious voice, building tension"
+            },
+            "display_text": "This fantasy ONA spans eight finished episodes.",
+            "spoken_text": "This fantasy ONA spans eight finished episodes."
+          },
+          {
+            "id": "closer",
+            "speech_metadata": {
+              "style": "crisp, confident, natural ending"
+            },
+            "display_text": "Would you rescue the witches from the Church?",
+            "spoken_text": "Would you rescue the witches from the Church?"
+          }
+        ],
+        "fact_check": {
+          "pass": true,
+          "checked": true,
+          "script_pass": true,
+          "hook_ok": true,
+          "question_ok": true,
+          "reason": "All facts match the source data correctly, no recent script repetition, and all required fields are present.",
+          "issues": [],
+          "hook_source_line": "",
+          "question_source_line": "Roland, a modern man reborn as a prince in the dangerous Border Town, rescues the witches Anna and Nana Pine from the Church."
+        },
+        "vision_qa": {
+          "pass": true
+        },
+        "genres": "Action, Adventure, Fantasy",
+        "score": 80,
+        "synopsis": "Roland, a modern man reborn as a prince in the dangerous Border Town, rescues the witches Anna and Nana Pine from the Church.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#ReleaseThatWitch #Donghua #FantasyAnime #ActionAnime #Shorts",
+        "reel_file": "reels/donghua_137662_20270101.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_137662_20270101.mp4",
+        "cover_file": "reels/donghua_137662_20270101_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_137662_20270101_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "_recent_bgm": [
-    "bgm20.mp3",
-    "bgm22.mp3",
-    "bgm1.mp3"
+    "bgm1.mp3",
+    "bgm16.mp3",
+    "bgm.mp3"
   ],
   "216167": "2026-12-27",
   "172192": "2026-12-27",
@@ -583,6 +701,98 @@
         "youtube": false,
         "youtube_id": ""
       }
+    ],
+    "2027-01-01": [
+      {
+        "id": 137662,
+        "anilist_id": 137662,
+        "format": "ONA",
+        "canonical_titles": [
+          "release that witch",
+          "fangkai nage n wu",
+          "fangkai nage nuwu"
+        ],
+        "date": "2027-01-01",
+        "date_ist": "2027-01-01",
+        "category": "cn_donghua",
+        "countryOfOrigin": "CN",
+        "title": "Release That Witch",
+        "youtube_title": "Release That Witch #Shorts",
+        "youtube_description": "Roland, a modern man reborn as a prince in the dangerous Border Town, rescues the witches Anna and Nana Pine from the Church. This action-packed fantasy ONA features 8 episodes with an AniList score of 80 percent.",
+        "verdict": "Watch this 8-episode fantasy ONA for its unique prince-and-witch survival plot.",
+        "where_to_start": "Start with Episode 1.",
+        "script_beats": [
+          {
+            "id": "hook",
+            "speech_metadata": {
+              "style": "confident storyteller voice, fast and punchy"
+            },
+            "display_text": "Should this be on your watchlist?",
+            "spoken_text": "Should this be on your watchlist?"
+          },
+          {
+            "id": "stakes",
+            "speech_metadata": {
+              "style": "warm, conversational, intrigued"
+            },
+            "display_text": "He is a modern man reborn as a prince.",
+            "spoken_text": "He is a modern man reborn as a prince."
+          },
+          {
+            "id": "escalation",
+            "speech_metadata": {
+              "style": "urgent, tense, curious"
+            },
+            "display_text": "His new home is the dangerous Border Town.",
+            "spoken_text": "His new home is the dangerous Border Town."
+          },
+          {
+            "id": "turn",
+            "speech_metadata": {
+              "style": "low, serious voice, building tension"
+            },
+            "display_text": "This fantasy ONA spans eight finished episodes.",
+            "spoken_text": "This fantasy ONA spans eight finished episodes."
+          },
+          {
+            "id": "closer",
+            "speech_metadata": {
+              "style": "crisp, confident, natural ending"
+            },
+            "display_text": "Would you rescue the witches from the Church?",
+            "spoken_text": "Would you rescue the witches from the Church?"
+          }
+        ],
+        "fact_check": {
+          "pass": true,
+          "checked": true,
+          "script_pass": true,
+          "hook_ok": true,
+          "question_ok": true,
+          "reason": "All facts match the source data correctly, no recent script repetition, and all required fields are present.",
+          "issues": [],
+          "hook_source_line": "",
+          "question_source_line": "Roland, a modern man reborn as a prince in the dangerous Border Town, rescues the witches Anna and Nana Pine from the Church."
+        },
+        "vision_qa": {
+          "pass": true
+        },
+        "genres": "Action, Adventure, Fantasy",
+        "score": 80,
+        "synopsis": "Roland, a modern man reborn as a prince in the dangerous Border Town, rescues the witches Anna and Nana Pine from the Church.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/donghua-manhua.html",
+        "hashtags": "#ReleaseThatWitch #Donghua #FantasyAnime #ActionAnime #Shorts",
+        "reel_file": "reels/donghua_137662_20270101.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/donghua_137662_20270101.mp4",
+        "cover_file": "reels/donghua_137662_20270101_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_137662_20270101_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "134168": "2026-12-27",
@@ -601,6 +811,11 @@
   "99022": "2026-12-31",
   "181444": "2026-12-31",
   "_recent_scripts": [
-    "The Fragrant Flower Blooms With Dignity: Chidori High takes in the dregs of society with lowest grades. This finished TV series spans 13 episodes. Comedy, drama, and romance drive the story. Viewers rate it an impressive 84 percent. Would you attend Chidori Hig"
-  ]
+    "The Fragrant Flower Blooms With Dignity: Chidori High takes in the dregs of society with lowest grades. This finished TV series spans 13 episodes. Comedy, drama, and romance drive the story. Viewers rate it an impressive 84 percent. Would you attend Chidori Hig",
+    "Release That Witch: Should this be on your watchlist? He is a modern man reborn as a prince. His new home is the dangerous Border Town. This fantasy ONA spans eight finished episodes. Would you rescue the witches from the Church?"
+  ],
+  "146983": "2027-01-01",
+  "30021": "2027-01-01",
+  "65243": "2027-01-01",
+  "137662": "2027-01-01"
 }
