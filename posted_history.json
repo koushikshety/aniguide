@@ -561,10 +561,10 @@
         "cover_file": "reels/donghua_137662_20270101_cover.jpg",
         "cover_url": "https://koushikshety.github.io/aniguide/reels/donghua_137662_20270101_cover.jpg",
         "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18114811763260668",
+        "youtube": true,
+        "youtube_id": "tz5abT-xToA"
       }
     ]
   },
