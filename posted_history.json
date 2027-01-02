@@ -687,10 +687,11 @@
         "cover_file": "reels/jp_anime_21355_20270102_cover.jpg",
         "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_21355_20270102_cover.jpg",
         "telegram": false,
-        "instagram": false,
-        "instagram_id": "",
-        "youtube": false,
-        "youtube_id": ""
+        "instagram": true,
+        "instagram_id": "18106684178655597",
+        "youtube": true,
+        "youtube_id": "Ps0X12_nNvw",
+        "hook_history_recorded": true
       }
     ]
   },
