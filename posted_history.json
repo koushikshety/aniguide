@@ -181,6 +181,32 @@
         "title": "Haikyu!!",
         "sent_at_ist": "2027-01-01T09:02:15.116279+05:30"
       }
+    ],
+    "2027-01-02": [
+      {
+        "date_ist": "2027-01-02",
+        "anilist_id": 46765,
+        "category": "jp_anime",
+        "message_id": 282,
+        "title": "Kingdom",
+        "sent_at_ist": "2027-01-02T09:01:47.785487+05:30"
+      },
+      {
+        "date_ist": "2027-01-02",
+        "anilist_id": 30908,
+        "category": "jp_anime",
+        "message_id": 283,
+        "title": "Soul Eater",
+        "sent_at_ist": "2027-01-02T09:01:50.440117+05:30"
+      },
+      {
+        "date_ist": "2027-01-02",
+        "anilist_id": 30936,
+        "category": "jp_anime",
+        "message_id": 284,
+        "title": "Homunculus",
+        "sent_at_ist": "2027-01-02T09:01:55.224710+05:30"
+      }
     ]
   },
   "85486": "2026-12-27",
@@ -566,12 +592,112 @@
         "youtube": true,
         "youtube_id": "tz5abT-xToA"
       }
+    ],
+    "2027-01-02": [
+      {
+        "id": 21355,
+        "anilist_id": 21355,
+        "format": "TV",
+        "canonical_titles": [
+          "re zero starting life in another world",
+          "re zero kara hajimeru isekai seikatsu",
+          "re life in a different world from zero",
+          "rezero",
+          "re zero",
+          "re zero empezar de cero en un mundo diferente",
+          "re zero ycie w innym wiecie od zera"
+        ],
+        "date": "2027-01-02",
+        "date_ist": "2027-01-02",
+        "category": "jp_anime",
+        "countryOfOrigin": "JP",
+        "title": "Re:ZERO -Starting Life in Another World-",
+        "youtube_title": "Re:ZERO -Starting Life in Another World- #Shorts",
+        "youtube_description": "Subaru Natsuki is an ordinary high school student who is lost in an alternate world, where he is rescued by a beautiful, silver-haired girl. With an 81 percent AniList score across 25 finished episodes, this action and adventure drama is worth watching. Start with Episode 1 of the TV series.",
+        "verdict": "With an 81 percent AniList score across 25 finished episodes, this action and adventure drama is worth watching.",
+        "where_to_start": "Start with Episode 1 of the TV series.",
+        "hook_pattern": "dark_truth",
+        "hook_master_category": "jp_anime",
+        "script_beats": [
+          {
+            "id": "hook",
+            "speech_metadata": {
+              "style": "confident storyteller voice, fast and punchy"
+            },
+            "display_text": "Subaru Natsuki suddenly found himself completely lost in an alternate world.",
+            "spoken_text": "Soo-bah-roo Na-tsoo-kee suddenly found himself completely lost in an alternate world."
+          },
+          {
+            "id": "stakes",
+            "speech_metadata": {
+              "style": "warm, conversational, intrigued"
+            },
+            "display_text": "As an ordinary high school student, he faced severe danger.",
+            "spoken_text": "As an ordinary high school student, he faced severe danger."
+          },
+          {
+            "id": "escalation",
+            "speech_metadata": {
+              "style": "urgent, tense, curious"
+            },
+            "display_text": "He desperately needed someone to intervene.",
+            "spoken_text": "He desperately needed someone to intervene."
+          },
+          {
+            "id": "turn",
+            "speech_metadata": {
+              "style": "low, serious voice, building tension"
+            },
+            "display_text": "Then a beautiful silver-haired girl rescued him.",
+            "spoken_text": "Then a beautiful silver-haired girl rescued him."
+          },
+          {
+            "id": "closer",
+            "speech_metadata": {
+              "style": "crisp, confident, natural ending"
+            },
+            "display_text": "How would you survive this alternate world?",
+            "spoken_text": "How would you survive this alternate world?"
+          }
+        ],
+        "fact_check": {
+          "pass": true,
+          "checked": true,
+          "script_pass": true,
+          "hook_ok": true,
+          "question_ok": true,
+          "reason": "ok (recovered hook->next_verified:'Subaru Natsuki suddenly found himself completely lost in an alternate world.')",
+          "issues": [
+            "hook claim not supported by source line: The claim adds the restrictive word 'only', which is not present in the source line."
+          ],
+          "hook_source_line": "",
+          "question_source_line": ""
+        },
+        "vision_qa": {
+          "pass": true
+        },
+        "genres": "Action, Adventure, Drama",
+        "score": 81,
+        "synopsis": "In the story, Subaru Natsuki is an ordinary high school student who is lost in an alternate world, where he is rescued by a beautiful, silver-haired girl.",
+        "amazon_url": "https://www.amazon.in/s?k=manga+box+set&tag=aniguide-21",
+        "watch_url": "https://aniguide.aniguide-hub.workers.dev/?anime=21355&utm_source=social&utm_medium=daily_jp_anime",
+        "hashtags": "#anime #rezero #action #adventure #drama #shorts",
+        "reel_file": "reels/jp_anime_21355_20270102.mp4",
+        "reel_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_21355_20270102.mp4",
+        "cover_file": "reels/jp_anime_21355_20270102_cover.jpg",
+        "cover_url": "https://koushikshety.github.io/aniguide/reels/jp_anime_21355_20270102_cover.jpg",
+        "telegram": false,
+        "instagram": false,
+        "instagram_id": "",
+        "youtube": false,
+        "youtube_id": ""
+      }
     ]
   },
   "_recent_bgm": [
-    "bgm1.mp3",
     "bgm16.mp3",
-    "bgm.mp3"
+    "bgm.mp3",
+    "bgm14.mp3"
   ],
   "216167": "2026-12-27",
   "172192": "2026-12-27",
@@ -812,10 +938,15 @@
   "181444": "2026-12-31",
   "_recent_scripts": [
     "The Fragrant Flower Blooms With Dignity: Chidori High takes in the dregs of society with lowest grades. This finished TV series spans 13 episodes. Comedy, drama, and romance drive the story. Viewers rate it an impressive 84 percent. Would you attend Chidori Hig",
-    "Release That Witch: Should this be on your watchlist? He is a modern man reborn as a prince. His new home is the dangerous Border Town. This fantasy ONA spans eight finished episodes. Would you rescue the witches from the Church?"
+    "Release That Witch: Should this be on your watchlist? He is a modern man reborn as a prince. His new home is the dangerous Border Town. This fantasy ONA spans eight finished episodes. Would you rescue the witches from the Church?",
+    "Re:ZERO -Starting Life in Another World-: Subaru Natsuki suddenly found himself completely lost in an alternate world. As an ordinary high school student, he faced severe danger. He desperately needed someone to intervene. Then a beautiful silver-haired girl res"
   ],
   "146983": "2027-01-01",
   "30021": "2027-01-01",
   "65243": "2027-01-01",
-  "137662": "2027-01-01"
+  "137662": "2027-01-01",
+  "46765": "2027-01-02",
+  "30908": "2027-01-02",
+  "30936": "2027-01-02",
+  "21355": "2027-01-02"
 }
